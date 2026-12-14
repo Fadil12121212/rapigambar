@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --studio-bg: #fafafa;
+  --studio-surface: #ffffff;
+  --studio-border: #e4e4e7;
+  --studio-text: #09090b;
+  --studio-muted: #71717a;
+  --studio-accent: #059669;
+  --checker-a: #f4f4f5;
+  --checker-b: #e4e4e7;
+}
+
+.dark {
+  --studio-bg: #09090b;
+  --studio-surface: #111113;
+  --studio-border: #27272a;
+  --studio-text: #fafafa;
+  --studio-muted: #a1a1aa;
+  --studio-accent: #059669;
+  --checker-a: #18181b;
+  --checker-b: #27272a;
+}
+
+@theme inline {
+  --color-background: var(--studio-bg);
+  --color-surface: var(--studio-surface);
+  --color-border: var(--studio-border);
+  --color-foreground: var(--studio-text);
+  --color-muted: var(--studio-muted);
+  --color-accent: var(--studio-accent);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  background-color: var(--studio-bg);
+  color: var(--studio-text);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+.studio-checkerboard {
+  background-color: var(--checker-a);
+  background-image:
+    linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
