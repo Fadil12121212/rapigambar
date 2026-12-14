@@ -24,10 +24,11 @@ import {
   loadImageFromUrl,
 } from "@/lib/image-utils";
 import { refineForegroundCanvas } from "@/lib/mask-refine";
+import { runRmbg14 } from "@/lib/rmbg-engine";
 import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 type BgOption = "transparent" | "#FFFFFF" | "#DB1514" | "#0052B4" | "custom";
-type ModelQuality = "isnet_quint8" | "isnet";
+type ModelQuality = "rmbg-1.4" | "isnet" | "isnet_quint8";
 type EditMode = "compare" | "erase" | "restore" | "magic";
 
 export function BgRemoveTool() {
@@ -38,8 +39,7 @@ export function BgRemoveTool() {
   );
   const [hasResult, setHasResult] = useState(false);
   const [resultVersion, setResultVersion] = useState(0);
-  const [modelQuality, setModelQuality] =
-    useState<ModelQuality>("isnet_quint8");
+  const [modelQuality, setModelQuality] = useState<ModelQuality>("rmbg-1.4");
   const [shrinkPx, setShrinkPx] = useState<number>(1.2);
   const [alphaContrast, setAlphaContrast] = useState<number>(45);
   const [editMode, setEditMode] = useState<EditMode>("compare");
@@ -157,49 +157,60 @@ export function BgRemoveTool() {
   useClipboardPaste(handleSelectFile);
 
   const runRemoval = async (modelOverride?: ModelQuality) => {
-    if (!sourceFile) return;
+    if (!sourceFile || !sourceUrl) return;
     const activeModel = modelOverride ?? modelQuality;
     setIsProcessing(true);
     setErrorMsg(null);
     setProgressText(
-      activeModel === "isnet"
-        ? "Memuat model presisi tinggi (isnet)..."
-        : "Memuat model cepat (isnet_quint8)..."
+      activeModel === "rmbg-1.4"
+        ? "Memuat model Studio Potret (RMBG-1.4)..."
+        : activeModel === "isnet"
+          ? "Memuat model presisi tinggi (isnet)..."
+          : "Memuat model cepat (isnet_quint8)..."
     );
 
     try {
-      const { removeBackground } = await import("@imgly/background-removal");
-      const blob = await removeBackground(sourceFile, {
-        model: activeModel,
-        progress: (key: string, current: number, total: number) => {
-          if (total > 0) {
-            const pct = Math.min(100, Math.round((current / total) * 100));
-            const label = key.includes("fetch")
-              ? "Mengunduh model AI lokal"
-              : "Memproses segmentasi";
-            setProgressText(`${label} (${pct}%)`);
-          }
-        },
-        output: {
-          format: "image/png",
-          quality: 1,
-        },
-      });
+      let rawCanvas: HTMLCanvasElement;
 
-      const url = URL.createObjectURL(blob);
-      const aiImg = await loadImageFromUrl(url);
-      URL.revokeObjectURL(url);
+      if (activeModel === "rmbg-1.4") {
+        rawCanvas = await runRmbg14(sourceUrl, (status) => {
+          setProgressText(status);
+        });
+      } else {
+        const { removeBackground } = await import("@imgly/background-removal");
+        const blob = await removeBackground(sourceFile, {
+          model: activeModel,
+          progress: (key: string, current: number, total: number) => {
+            if (total > 0) {
+              const pct = Math.min(100, Math.round((current / total) * 100));
+              const label = key.includes("fetch")
+                ? "Mengunduh model AI lokal"
+                : "Memproses segmentasi";
+              setProgressText(`${label} (${pct}%)`);
+            }
+          },
+          output: {
+            format: "image/png",
+            quality: 1,
+          },
+        });
 
-      const rawCanvas = document.createElement("canvas");
-      rawCanvas.width = aiImg.naturalWidth;
-      rawCanvas.height = aiImg.naturalHeight;
-      const rawCtx = rawCanvas.getContext("2d");
-      if (rawCtx) rawCtx.drawImage(aiImg, 0, 0);
+        const url = URL.createObjectURL(blob);
+        const aiImg = await loadImageFromUrl(url);
+        URL.revokeObjectURL(url);
+
+        rawCanvas = document.createElement("canvas");
+        rawCanvas.width = aiImg.naturalWidth;
+        rawCanvas.height = aiImg.naturalHeight;
+        const rawCtx = rawCanvas.getContext("2d");
+        if (rawCtx) rawCtx.drawImage(aiImg, 0, 0);
+      }
+
       rawAiCanvasRef.current = rawCanvas;
 
       const editCanvas = document.createElement("canvas");
-      editCanvas.width = aiImg.naturalWidth;
-      editCanvas.height = aiImg.naturalHeight;
+      editCanvas.width = rawCanvas.width;
+      editCanvas.height = rawCanvas.height;
       const editCtx = editCanvas.getContext("2d");
       if (editCtx) editCtx.drawImage(rawCanvas, 0, 0);
       editedAlphaCanvasRef.current = editCanvas;
@@ -741,39 +752,64 @@ export function BgRemoveTool() {
             <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
               Segmentasi Subjek
             </h2>
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <div className="mt-2 space-y-1.5">
               <button
                 type="button"
                 disabled={isProcessing}
-                onClick={() => handleModelSwitch("isnet_quint8")}
-                className={`min-w-0 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:opacity-50 ${
-                  modelQuality === "isnet_quint8"
+                onClick={() => handleModelSwitch("rmbg-1.4")}
+                className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:opacity-50 ${
+                  modelQuality === "rmbg-1.4"
                     ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
                     : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                 }`}
               >
-                <span className="block truncate font-medium">Cepat</span>
-                <span className="block truncate font-mono text-[10px] opacity-80">
-                  isnet_quint8
+                <div className="min-w-0">
+                  <span className="block truncate font-semibold">
+                    Studio Potret (Rekomendasi)
+                  </span>
+                  <span className="block truncate font-mono text-[10px] opacity-80">
+                    briaai/RMBG-1.4 • Rambut & Bahu
+                  </span>
+                </div>
+                <span className="shrink-0 rounded border border-current px-1.5 py-0.5 font-mono text-[9px] uppercase">
+                  PRO
                 </span>
               </button>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => handleModelSwitch("isnet")}
-                className={`min-w-0 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:opacity-50 ${
-                  modelQuality === "isnet"
-                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
-                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
-                }`}
-              >
-                <span className="block truncate font-medium">
-                  Presisi Tinggi
-                </span>
-                <span className="block truncate font-mono text-[10px] opacity-80">
-                  isnet
-                </span>
-              </button>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => handleModelSwitch("isnet_quint8")}
+                  className={`min-w-0 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors disabled:opacity-50 ${
+                    modelQuality === "isnet_quint8"
+                      ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                  }`}
+                >
+                  <span className="block truncate font-medium">Cepat</span>
+                  <span className="block truncate font-mono text-[10px] opacity-80">
+                    isnet_quint8
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => handleModelSwitch("isnet")}
+                  className={`min-w-0 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors disabled:opacity-50 ${
+                    modelQuality === "isnet"
+                      ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                  }`}
+                >
+                  <span className="block truncate font-medium">
+                    Presisi Tinggi
+                  </span>
+                  <span className="block truncate font-mono text-[10px] opacity-80">
+                    isnet
+                  </span>
+                </button>
+              </div>
             </div>
             <button
               type="button"
