@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Studio hapus background HD, kompresi batch, konversi format, potong pas foto, ubah ukuran, watermark, dan hapus EXIF langsung di browser oleh mrfdl.",
     start_url: "/",
     display: "standalone",
-    background_color: "#09090B",
-    theme_color: "#059669",
+    background_color: "#141312",
+    theme_color: "#0F766E",
     lang: "id",
     icons: [
       {
