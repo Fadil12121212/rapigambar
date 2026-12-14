@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
 import { DropZone } from "@/components/DropZone";
 import {
@@ -9,6 +9,7 @@ import {
   getBaseName,
   loadImageFromFile,
 } from "@/lib/image-utils";
+import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 type Position =
   | "top-left"
@@ -30,7 +31,7 @@ export function WatermarkTool() {
   const [wmText, setWmText] = useState<string>("© mrfdl Studio");
   const [wmColor, setWmColor] = useState<string>("#FFFFFF");
   const [wmOpacity, setWmOpacity] = useState<number>(65);
-  const [wmScale, setWmScale] = useState<number>(5); // % of image width
+  const [wmScale, setWmScale] = useState<number>(5);
   const [wmPos, setWmPos] = useState<Position>("bottom-right");
   const [logoImg, setLogoImg] = useState<HTMLImageElement | null>(null);
 
@@ -49,16 +50,21 @@ export function WatermarkTool() {
     };
   }, [imgUrl]);
 
-  const handleSelectMain = async (files: File[]) => {
-    const f = files[0];
-    if (!f) return;
-    if (imgUrl) URL.revokeObjectURL(imgUrl);
-    const { img, objectUrl } = await loadImageFromFile(f);
-    mainImgRef.current = img;
-    setFile(f);
-    setImgUrl(objectUrl);
-    setNatural({ w: img.naturalWidth, h: img.naturalHeight });
-  };
+  const handleSelectMain = useCallback(
+    async (files: File[]) => {
+      const f = files[0];
+      if (!f) return;
+      if (imgUrl) URL.revokeObjectURL(imgUrl);
+      const { img, objectUrl } = await loadImageFromFile(f);
+      mainImgRef.current = img;
+      setFile(f);
+      setImgUrl(objectUrl);
+      setNatural({ w: img.naturalWidth, h: img.naturalHeight });
+    },
+    [imgUrl]
+  );
+
+  useClipboardPaste(handleSelectMain);
 
   const handleSelectLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -69,7 +75,10 @@ export function WatermarkTool() {
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   };
 
-  const renderToCanvas = (canvas: HTMLCanvasElement, targetImg: HTMLImageElement) => {
+  const renderToCanvas = (
+    canvas: HTMLCanvasElement,
+    targetImg: HTMLImageElement
+  ) => {
     const w = targetImg.naturalWidth;
     const h = targetImg.naturalHeight;
 
@@ -134,11 +143,10 @@ export function WatermarkTool() {
       }
       ctx.restore();
     } else {
-      // Browser Mockup Mode
       const scale = Math.max(1, w / 1000);
       const pad = Math.round(framePadding * scale);
       const barH = Math.round(40 * scale);
-      const radius = Math.round(10 * scale);
+      const radius = Math.round(8 * scale);
 
       const totalW = w + pad * 2;
       const totalH = h + barH + pad * 2;
@@ -148,11 +156,9 @@ export function WatermarkTool() {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      // Flat studio background
       ctx.fillStyle = frameBg;
       ctx.fillRect(0, 0, totalW, totalH);
 
-      // Window frame
       const winX = pad;
       const winY = pad;
       const winW = w;
@@ -163,11 +169,9 @@ export function WatermarkTool() {
       ctx.roundRect(winX, winY, winW, winH, radius);
       ctx.clip();
 
-      // Chrome top bar
       ctx.fillStyle = browserTheme === "dark" ? "#111113" : "#FFFFFF";
       ctx.fillRect(winX, winY, winW, barH);
 
-      // Traffic lights
       const dotR = Math.round(5 * scale);
       const dotY = winY + barH / 2;
       const dots = ["#EF4444", "#F59E0B", "#10B981"];
@@ -184,7 +188,6 @@ export function WatermarkTool() {
         ctx.fill();
       });
 
-      // URL pill
       if (urlText.trim()) {
         const pillW = Math.min(winW * 0.45, Math.round(320 * scale));
         const pillH = Math.round(22 * scale);
@@ -203,15 +206,12 @@ export function WatermarkTool() {
         ctx.fillText(urlText, winX + winW / 2, dotY);
       }
 
-      // 1px separator
       ctx.fillStyle = browserTheme === "dark" ? "#27272A" : "#E4E4E7";
       ctx.fillRect(winX, winY + barH - 1, winW, 1);
 
-      // Screenshot
       ctx.drawImage(targetImg, winX, winY + barH, w, h);
       ctx.restore();
 
-      // Outer 1px border around window
       ctx.strokeStyle = browserTheme === "dark" ? "#27272A" : "#E4E4E7";
       ctx.lineWidth = Math.max(1, Math.round(scale));
       ctx.beginPath();
@@ -241,14 +241,14 @@ export function WatermarkTool() {
       {!file ? (
         <DropZone
           onFilesSelected={handleSelectMain}
-          label="Pilih gambar atau tangkapan layar untuk Watermark / Mockup Browser"
+          label="Pilih, seret, atau tempel (Ctrl+V) gambar untuk Watermark / Mockup"
           hint="Tambahkan watermark teks/logo atau bingkai jendela browser bersih."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="flex flex-col items-center justify-center rounded-md border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+        <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
             <div className="mb-3 flex w-full items-center justify-between border-b border-[#E4E4E7] pb-2.5 text-xs dark:border-[#27272A]">
-              <span className="font-mono tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+              <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                 {natural?.w}×{natural?.h} px
               </span>
               <button
@@ -259,7 +259,7 @@ export function WatermarkTool() {
                   setImgUrl(null);
                   setNatural(null);
                 }}
-                className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] px-2 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] px-2.5 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Ganti Gambar
@@ -267,43 +267,48 @@ export function WatermarkTool() {
             </div>
             <canvas
               ref={canvasRef}
-              className="max-h-[520px] max-w-full rounded border border-[#E4E4E7] object-contain dark:border-[#27272A]"
+              className="max-h-[520px] max-w-full rounded-md border border-[#E4E4E7] object-contain dark:border-[#27272A]"
             />
           </div>
 
-          <div className="space-y-4 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMode("watermark")}
-                className={`rounded border py-2 text-xs font-medium ${
-                  mode === "watermark"
-                    ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                    : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
-                }`}
-              >
-                Watermark
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("mockup")}
-                className={`rounded border py-2 text-xs font-medium ${
-                  mode === "mockup"
-                    ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                    : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
-                }`}
-              >
-                Bingkai Browser
-              </button>
+          <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+            <div>
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
+                Mode Studio
+              </span>
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMode("watermark")}
+                  className={`rounded-md border py-2 text-xs font-medium ${
+                    mode === "watermark"
+                      ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
+                      : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                  }`}
+                >
+                  Watermark
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("mockup")}
+                  className={`rounded-md border py-2 text-xs font-medium ${
+                    mode === "mockup"
+                      ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
+                      : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                  }`}
+                >
+                  Bingkai Browser
+                </button>
+              </div>
             </div>
 
             {mode === "watermark" ? (
-              <div className="space-y-3">
+              <div className="space-y-3 border-t border-[#E4E4E7] pt-3 dark:border-[#27272A]">
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setWmType("text")}
-                    className={`rounded border py-1.5 text-xs ${
+                    className={`rounded-md border py-1.5 text-xs ${
                       wmType === "text"
                         ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                         : "border-[#E4E4E7] dark:border-[#27272A]"
@@ -311,7 +316,7 @@ export function WatermarkTool() {
                   >
                     Teks
                   </button>
-                  <label className="cursor-pointer rounded border border-[#E4E4E7] py-1.5 text-center text-xs hover:border-[#059669] dark:border-[#27272A]">
+                  <label className="cursor-pointer rounded-md border border-[#E4E4E7] py-1.5 text-center text-xs hover:border-[#059669] dark:border-[#27272A]">
                     Unggah Logo
                     <input
                       type="file"
@@ -329,7 +334,7 @@ export function WatermarkTool() {
                       value={wmText}
                       onChange={(e) => setWmText(e.target.value)}
                       placeholder="Teks watermark..."
-                      className="w-full rounded border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 text-xs focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+                      className="w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 text-xs focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
                     />
                     <div className="flex items-center justify-between text-xs">
                       <span>Warna Teks</span>
@@ -337,7 +342,7 @@ export function WatermarkTool() {
                         type="color"
                         value={wmColor}
                         onChange={(e) => setWmColor(e.target.value)}
-                        className="h-6 w-8 cursor-pointer rounded border border-[#E4E4E7] bg-transparent p-0"
+                        className="h-6 w-8 cursor-pointer rounded-md border border-[#E4E4E7] bg-transparent p-0"
                       />
                     </div>
                   </div>
@@ -394,7 +399,7 @@ export function WatermarkTool() {
                         key={pos}
                         type="button"
                         onClick={() => setWmPos(pos)}
-                        className={`rounded border py-1.5 text-[11px] ${
+                        className={`rounded-md border py-1.5 text-[11px] ${
                           wmPos === pos
                             ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                             : "border-[#E4E4E7] dark:border-[#27272A]"
@@ -407,7 +412,7 @@ export function WatermarkTool() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 border-t border-[#E4E4E7] pt-3 dark:border-[#27272A]">
                 <div>
                   <span className="text-xs font-medium">Tema Jendela</span>
                   <div className="mt-1.5 grid grid-cols-2 gap-1.5">
@@ -416,7 +421,7 @@ export function WatermarkTool() {
                         key={t}
                         type="button"
                         onClick={() => setBrowserTheme(t)}
-                        className={`rounded border py-1.5 text-xs capitalize ${
+                        className={`rounded-md border py-1.5 text-xs ${
                           browserTheme === t
                             ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                             : "border-[#E4E4E7] dark:border-[#27272A]"
@@ -435,7 +440,7 @@ export function WatermarkTool() {
                     value={urlText}
                     onChange={(e) => setUrlText(e.target.value)}
                     placeholder="contoh: rapigambar.app"
-                    className="mt-1 w-full rounded border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
                   />
                 </div>
 
@@ -457,14 +462,32 @@ export function WatermarkTool() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-xs">
-                  <span>Warna Latar Bingkai</span>
-                  <input
-                    type="color"
-                    value={frameBg}
-                    onChange={(e) => setFrameBg(e.target.value)}
-                    className="h-6 w-8 cursor-pointer rounded border border-[#E4E4E7] bg-transparent p-0"
-                  />
+                <div>
+                  <span className="text-xs font-medium">Latar Bingkai</span>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <div className="flex gap-1.5">
+                      {["#E4E4E7", "#FAFAFA", "#18181B", "#059669"].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setFrameBg(c)}
+                          className={`h-6 w-6 rounded-md border ${
+                            frameBg === c
+                              ? "border-[#059669] ring-1 ring-[#059669]"
+                              : "border-[#E4E4E7] dark:border-[#27272A]"
+                          }`}
+                          style={{ backgroundColor: c }}
+                          aria-label={`Pilih latar ${c}`}
+                        />
+                      ))}
+                    </div>
+                    <input
+                      type="color"
+                      value={frameBg}
+                      onChange={(e) => setFrameBg(e.target.value)}
+                      className="h-6 w-7 cursor-pointer rounded-md border border-[#E4E4E7] bg-transparent p-0"
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -472,7 +495,7 @@ export function WatermarkTool() {
             <button
               type="button"
               onClick={handleDownload}
-              className="flex w-full items-center justify-center gap-2 rounded bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
             >
               <Download className="h-4 w-4" />
               Unduh Hasil PNG

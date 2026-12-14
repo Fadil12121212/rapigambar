@@ -18,7 +18,7 @@ export function DropZone({
   multiple = false,
   maxFiles = 20,
   accept = "image/jpeg,image/png,image/webp,image/avif,image/*",
-  label = "Seret & lepas gambar ke sini, atau klik untuk memilih",
+  label = "Seret & lepas gambar, klik, atau tekan Ctrl+V",
   hint = "JPG, PNG, WebP, AVIF — Diproses lokal di browser",
   compact = false,
 }: DropZoneProps) {
@@ -56,8 +56,8 @@ export function DropZone({
         setIsDragging(false);
         handleFiles(e.dataTransfer.files);
       }}
-      className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed transition-colors focus:outline-none focus:ring-2 focus:ring-[#059669] ${
-        compact ? "px-4 py-6" : "px-6 py-12"
+      className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed transition-colors focus:outline-none focus:ring-1 focus:ring-[#059669] ${
+        compact ? "px-4 py-5" : "px-6 py-10"
       } ${
         isDragging
           ? "border-[#059669] bg-[#059669]/5"
@@ -76,17 +76,17 @@ export function DropZone({
         }}
       />
       <div
-        className={`flex items-center justify-center rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[#09090B] transition-colors group-hover:border-[#059669]/40 group-hover:text-[#059669] dark:border-[#27272A] dark:bg-[#09090B] dark:text-[#FAFAFA] ${
-          compact ? "mb-2 h-9 w-9" : "mb-3 h-11 w-11"
+        className={`flex items-center justify-center rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[#71717A] transition-colors group-hover:border-[#059669] group-hover:text-[#059669] dark:border-[#27272A] dark:bg-[#09090B] dark:text-[#A1A1AA] ${
+          compact ? "mb-2 h-8 w-8" : "mb-3 h-10 w-10"
         }`}
       >
         <UploadCloud className={compact ? "h-4 w-4" : "h-5 w-5"} />
       </div>
-      <p className="text-center text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
+      <p className="text-center text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
         {label}
       </p>
-      <p className="mt-1 text-center text-xs text-[#71717A] dark:text-[#A1A1AA]">
-        {hint}
+      <p className="mt-1 text-center font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+        {hint} • Ctrl+V
       </p>
     </div>
   );

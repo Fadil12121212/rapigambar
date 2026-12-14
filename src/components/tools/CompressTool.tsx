@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import { Archive, Download, Loader2, Trash2 } from "lucide-react";
 import { DropZone } from "@/components/DropZone";
 import {
@@ -12,6 +12,7 @@ import {
   getExtensionForMime,
   loadImageFromFile,
 } from "@/lib/image-utils";
+import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 interface BatchItem {
   id: string;
@@ -33,27 +34,33 @@ export function CompressTool() {
   const [outputMime, setOutputMime] = useState<string>("image/webp");
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleFilesSelected = async (files: File[]) => {
-    const newItems: BatchItem[] = [];
-    for (const file of files) {
-      if (items.length + newItems.length >= 20) break;
-      try {
-        const { img, objectUrl } = await loadImageFromFile(file);
-        newItems.push({
-          id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 7)}`,
-          file,
-          originalSize: file.size,
-          width: img.naturalWidth,
-          height: img.naturalHeight,
-          status: "pending",
-        });
-        URL.revokeObjectURL(objectUrl);
-      } catch {
-        // skip unreadable files
+  const handleFilesSelected = useCallback(
+    async (files: File[]) => {
+      const remaining = 20 - items.length;
+      if (remaining <= 0) return;
+      const newItems: BatchItem[] = [];
+      for (const file of files.slice(0, remaining)) {
+        try {
+          const { img, objectUrl } = await loadImageFromFile(file);
+          newItems.push({
+            id: `${file.name}-${file.size}-${Math.random().toString(36).slice(2, 7)}`,
+            file,
+            originalSize: file.size,
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+            status: "pending",
+          });
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // skip unreadable files
+        }
       }
-    }
-    setItems((prev) => [...prev, ...newItems].slice(0, 20));
-  };
+      setItems((prev) => [...prev, ...newItems].slice(0, 20));
+    },
+    [items.length]
+  );
+
+  useClipboardPaste(handleFilesSelected);
 
   const processBatch = async () => {
     if (items.length === 0) return;
@@ -85,44 +92,58 @@ export function CompressTool() {
     setIsProcessing(false);
   };
 
-  const downloadAllZip = async () => {
-    const ready = items.filter((i) => i.compressedBlob);
-    if (ready.length === 0) return;
-    const ext = getExtensionForMime(
-      mode === "targetSize" && outputMime === "image/png"
-        ? "image/webp"
-        : outputMime
-    );
-    await downloadZip(
-      ready.map((i) => ({
-        name: `${getBaseName(i.file.name)}-kompres.${ext}`,
-        blob: i.compressedBlob!,
-      })),
-      "rapigambar-kompres.zip"
-    );
-  };
-
   const totalOrig = items.reduce((sum, i) => sum + i.originalSize, 0);
   const totalComp = items.reduce(
     (sum, i) => sum + (i.compressedBlob?.size ?? 0),
     0
   );
-  const readyCount = items.filter((i) => i.compressedBlob).length;
+  const readyItems = items.filter((i) => i.compressedBlob);
+  const readyOrig = readyItems.reduce((sum, i) => sum + i.originalSize, 0);
+  const totalSavedBytes = Math.max(0, readyOrig - totalComp);
+  const totalSavedPct =
+    readyOrig > 0 ? Math.round(((readyOrig - totalComp) / readyOrig) * 100) : 0;
+
+  const downloadAllZip = async () => {
+    if (readyItems.length === 0) return;
+    const ext = getExtensionForMime(
+      mode === "targetSize" && outputMime === "image/png"
+        ? "image/webp"
+        : outputMime
+    );
+    const infoText = [
+      "RapiGambar — Studio Olah Gambar Offline oleh mrfdl",
+      "https://github.com/Fadil12121212",
+      "--------------------------------------------------",
+      `Jumlah Berkas : ${readyItems.length}`,
+      `Total Awal    : ${formatBytes(readyOrig)}`,
+      `Total Hasil   : ${formatBytes(totalComp)}`,
+      `Penghematan   : ${totalSavedPct}% (${formatBytes(totalSavedBytes)})`,
+      `Tanggal       : ${new Date().toISOString()}`,
+    ].join("\n");
+
+    await downloadZip(
+      readyItems.map((i) => ({
+        name: `${getBaseName(i.file.name)}-kompres.${ext}`,
+        blob: i.compressedBlob!,
+      })),
+      "rapigambar-kompres.zip",
+      infoText
+    );
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-        {/* Settings Card */}
-        <div className="space-y-4 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+      <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
+        <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
               Mode Kompresi
             </span>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => setMode("quality")}
-                className={`rounded border px-2.5 py-2 text-xs font-medium ${
+                className={`rounded-md border px-2.5 py-2 text-xs font-medium ${
                   mode === "quality"
                     ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                     : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
@@ -133,7 +154,7 @@ export function CompressTool() {
               <button
                 type="button"
                 onClick={() => setMode("targetSize")}
-                className={`rounded border px-2.5 py-2 text-xs font-medium ${
+                className={`rounded-md border px-2.5 py-2 text-xs font-medium ${
                   mode === "targetSize"
                     ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                     : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
@@ -175,7 +196,7 @@ export function CompressTool() {
                     key={kb}
                     type="button"
                     onClick={() => setTargetKb(kb)}
-                    className={`rounded border py-1.5 font-mono text-xs tabular-nums ${
+                    className={`rounded-md border py-1.5 font-mono text-xs tabular-nums ${
                       targetKb === kb
                         ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                         : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
@@ -193,7 +214,7 @@ export function CompressTool() {
                 onChange={(e) =>
                   setTargetKb(Math.max(20, Number(e.target.value) || 200))
                 }
-                className="w-full rounded border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+                className="w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
               />
             </div>
           )}
@@ -203,7 +224,7 @@ export function CompressTool() {
             <select
               value={outputMime}
               onChange={(e) => setOutputMime(e.target.value)}
-              className="mt-1.5 w-full rounded border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-2 text-xs font-medium focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+              className="mt-1.5 w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-2 text-xs font-medium focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
             >
               <option value="image/webp">WebP (Paling Hemat)</option>
               <option value="image/jpeg">JPEG / JPG (Kompatibel Portal)</option>
@@ -216,7 +237,7 @@ export function CompressTool() {
               type="button"
               disabled={items.length === 0 || isProcessing}
               onClick={processBatch}
-              className="flex w-full items-center justify-center gap-2 rounded bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
             >
               {isProcessing ? (
                 <>
@@ -230,9 +251,9 @@ export function CompressTool() {
 
             <button
               type="button"
-              disabled={readyCount === 0}
+              disabled={readyItems.length === 0}
               onClick={downloadAllZip}
-              className="flex w-full items-center justify-center gap-2 rounded border border-[#E4E4E7] bg-[#09090B] px-3 py-2 text-xs font-semibold text-[#FAFAFA] transition-opacity hover:opacity-90 disabled:opacity-40 dark:border-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#E4E4E7] bg-[#09090B] px-3 py-2 text-xs font-semibold text-[#FAFAFA] transition-opacity hover:opacity-90 disabled:opacity-40 dark:border-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B]"
             >
               <Archive className="h-4 w-4" />
               Unduh Semua (.ZIP)
@@ -240,34 +261,39 @@ export function CompressTool() {
           </div>
         </div>
 
-        {/* File List + Dropzone */}
         <div className="space-y-4">
           <DropZone
             multiple
             maxFiles={20}
             compact={items.length > 0}
             onFilesSelected={handleFilesSelected}
-            label={`Unggah hingga 20 foto (${items.length}/20 terpasang)`}
-            hint="Kompresi batch berjalan lokal di browser menggunakan Canvas."
+            label={`Pilih hingga 20 foto (${items.length}/20 terpasang)`}
+            hint="Kompresi batch lokal via Canvas"
           />
 
           {items.length > 0 && (
-            <div className="rounded-md border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111113]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] px-4 py-2.5 text-xs dark:border-[#27272A]">
-                <div className="flex items-center gap-4">
+            <div className="overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111113]">
+              {/* Top Summary Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 text-xs dark:border-[#27272A] dark:bg-[#09090B]">
+                <div className="flex flex-wrap items-center gap-4">
                   <span>
-                    Total Asli:{" "}
+                    Total Awal:{" "}
                     <strong className="font-mono tabular-nums">
                       {formatBytes(totalOrig)}
                     </strong>
                   </span>
-                  {readyCount > 0 && (
-                    <span>
-                      Hasil:{" "}
-                      <strong className="font-mono tabular-nums text-[#059669]">
-                        {formatBytes(totalComp)}
-                      </strong>
-                    </span>
+                  {readyItems.length > 0 && (
+                    <>
+                      <span>
+                        Total Hasil:{" "}
+                        <strong className="font-mono tabular-nums text-[#059669]">
+                          {formatBytes(totalComp)}
+                        </strong>
+                      </span>
+                      <span className="rounded-md border border-[#059669]/40 bg-[#059669]/10 px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#059669]">
+                        Hemat {totalSavedPct}% ({formatBytes(totalSavedBytes)})
+                      </span>
+                    </>
                   )}
                 </div>
                 <button
@@ -275,91 +301,111 @@ export function CompressTool() {
                   onClick={() => setItems([])}
                   className="text-xs text-[#71717A] hover:text-red-500 dark:text-[#A1A1AA]"
                 >
-                  Kosongkan Antrean
+                  Kosongkan
                 </button>
               </div>
 
-              <div className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
-                {items.map((item) => {
-                  const savedPct = item.compressedBlob
-                    ? Math.round(
-                        ((item.originalSize - item.compressedBlob.size) /
-                          item.originalSize) *
-                          100
-                      )
-                    : null;
-                  const ext = getExtensionForMime(
-                    item.compressedBlob?.type || outputMime
-                  );
+              {/* Studio Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#E4E4E7] font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                    <tr>
+                      <th className="px-4 py-2 font-medium">Berkas</th>
+                      <th className="px-3 py-2 font-medium">Dimensi</th>
+                      <th className="px-3 py-2 font-medium">Awal</th>
+                      <th className="px-3 py-2 font-medium">Hasil</th>
+                      <th className="px-3 py-2 font-medium">Hemat</th>
+                      <th className="px-4 py-2 text-right font-medium">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
+                    {items.map((item) => {
+                      const savedPct = item.compressedBlob
+                        ? Math.round(
+                            ((item.originalSize - item.compressedBlob.size) /
+                              item.originalSize) *
+                              100
+                          )
+                        : null;
+                      const ext = getExtensionForMime(
+                        item.compressedBlob?.type || outputMime
+                      );
 
-                  return (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{item.file.name}</p>
-                        <p className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                          {item.width}×{item.height} px •{" "}
-                          {formatBytes(item.originalSize)}
-                          {item.compressedBlob && (
-                            <>
-                              {" → "}
+                      return (
+                        <tr key={item.id}>
+                          <td className="max-w-[180px] truncate px-4 py-2.5 font-medium">
+                            {item.file.name}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                            {item.outWidth && item.outHeight
+                              ? `${item.outWidth}×${item.outHeight}`
+                              : `${item.width}×${item.height}`}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                            {formatBytes(item.originalSize)}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] tabular-nums">
+                            {item.compressedBlob ? (
                               <span className="text-[#059669]">
                                 {formatBytes(item.compressedBlob.size)}
                               </span>
-                              {item.outWidth &&
-                                (item.outWidth !== item.width ||
-                                  item.outHeight !== item.height) &&
-                                ` (${item.outWidth}×${item.outHeight} px)`}
-                            </>
-                          )}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {savedPct !== null && (
-                          <span
-                            className={`rounded border px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
-                              savedPct >= 0
-                                ? "border-[#059669]/40 bg-[#059669]/10 text-[#059669]"
-                                : "border-[#E4E4E7] text-[#71717A] dark:border-[#27272A]"
-                            }`}
-                          >
-                            {savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`}
-                          </span>
-                        )}
-                        {item.compressedBlob && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              downloadBlob(
-                                item.compressedBlob!,
-                                `${getBaseName(item.file.name)}-kompres.${ext}`
-                              )
-                            }
-                            className="rounded border border-[#E4E4E7] p-1.5 hover:border-[#059669] hover:text-[#059669] dark:border-[#27272A]"
-                            title="Unduh file"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setItems((prev) =>
-                              prev.filter((x) => x.id !== item.id)
-                            )
-                          }
-                          className="rounded border border-[#E4E4E7] p-1.5 text-[#71717A] hover:border-red-500 hover:text-red-500 dark:border-[#27272A]"
-                          title="Hapus dari antrean"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                            ) : (
+                              "-"
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5">
+                            {savedPct !== null ? (
+                              <span
+                                className={`rounded-md border px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                                  savedPct >= 0
+                                    ? "border-[#059669]/40 bg-[#059669]/10 text-[#059669]"
+                                    : "border-[#E4E4E7] text-[#71717A] dark:border-[#27272A]"
+                                }`}
+                              >
+                                {savedPct >= 0
+                                  ? `-${savedPct}%`
+                                  : `+${Math.abs(savedPct)}%`}
+                              </span>
+                            ) : (
+                              "-"
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {item.compressedBlob && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    downloadBlob(
+                                      item.compressedBlob!,
+                                      `${getBaseName(item.file.name)}-kompres.${ext}`
+                                    )
+                                  }
+                                  className="rounded-md border border-[#E4E4E7] p-1.5 hover:border-[#059669] hover:text-[#059669] dark:border-[#27272A]"
+                                  title="Unduh file"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setItems((prev) =>
+                                    prev.filter((x) => x.id !== item.id)
+                                  )
+                                }
+                                className="rounded-md border border-[#E4E4E7] p-1.5 text-[#71717A] hover:border-red-500 hover:text-red-500 dark:border-[#27272A]"
+                                title="Hapus dari antrean"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

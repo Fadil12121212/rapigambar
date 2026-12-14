@@ -89,7 +89,8 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 export async function downloadZip(
   items: { name: string; blob: Blob }[],
-  zipFilename: string
+  zipFilename: string,
+  infoText?: string
 ): Promise<void> {
   const zip = new JSZip();
   const usedNames = new Map<string, number>();
@@ -107,6 +108,10 @@ export async function downloadZip(
     }
     usedNames.set(item.name, count + 1);
     zip.file(finalName, item.blob);
+  }
+
+  if (infoText) {
+    zip.file("INFO-RAPIGAMBAR.txt", infoText);
   }
 
   const content = await zip.generateAsync({ type: "blob" });

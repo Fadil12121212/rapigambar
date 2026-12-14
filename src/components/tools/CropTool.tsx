@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
 import { DropZone } from "@/components/DropZone";
 import {
@@ -9,11 +9,12 @@ import {
   getBaseName,
   loadImageFromFile,
 } from "@/lib/image-utils";
+import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 interface CropPreset {
   id: string;
   label: string;
-  ratio: number; // width / height
+  ratio: number;
   outW: number;
   outH: number;
 }
@@ -21,37 +22,21 @@ interface CropPreset {
 const CROP_PRESETS: CropPreset[] = [
   { id: "3x4", label: "Pas Foto 3×4", ratio: 3 / 4, outW: 600, outH: 800 },
   { id: "4x6", label: "Pas Foto 4×6", ratio: 4 / 6, outW: 800, outH: 1200 },
-  {
-    id: "1x1",
-    label: "Marketplace 1:1",
-    ratio: 1,
-    outW: 1080,
-    outH: 1080,
-  },
-  {
-    id: "9x16",
-    label: "Story / Reels 9:16",
-    ratio: 9 / 16,
-    outW: 1080,
-    outH: 1920,
-  },
-  {
-    id: "16x9",
-    label: "Thumbnail 16:9",
-    ratio: 16 / 9,
-    outW: 1920,
-    outH: 1080,
-  },
+  { id: "1x1", label: "Marketplace 1:1", ratio: 1, outW: 1080, outH: 1080 },
+  { id: "9x16", label: "Story 9:16", ratio: 9 / 16, outW: 1080, outH: 1920 },
+  { id: "16x9", label: "Thumbnail 16:9", ratio: 16 / 9, outW: 1920, outH: 1080 },
 ];
 
 export function CropTool() {
   const [file, setFile] = useState<File | null>(null);
   const [imgUrl, setImgUrl] = useState<string | null>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
-  const [preset, setPreset] = useState<CropPreset>(CROP_PRESETS[2]);
+  const [presetId, setPresetId] = useState<string>("1x1");
+  const [customW, setCustomW] = useState<number>(1200);
+  const [customH, setCustomH] = useState<number>(900);
   const [zoom, setZoom] = useState<number>(1);
-  const [offsetX, setOffsetX] = useState<number>(0); // -1 to 1
-  const [offsetY, setOffsetY] = useState<number>(0); // -1 to 1
+  const [offsetX, setOffsetX] = useState<number>(0);
+  const [offsetY, setOffsetY] = useState<number>(0);
   const [format, setFormat] = useState<"image/jpeg" | "image/png">("image/jpeg");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -70,19 +55,37 @@ export function CropTool() {
     };
   }, [imgUrl]);
 
-  const handleSelect = async (files: File[]) => {
-    const f = files[0];
-    if (!f) return;
-    if (imgUrl) URL.revokeObjectURL(imgUrl);
-    const { img, objectUrl } = await loadImageFromFile(f);
-    imgRef.current = img;
-    setFile(f);
-    setImgUrl(objectUrl);
-    setNatural({ w: img.naturalWidth, h: img.naturalHeight });
-    setZoom(1);
-    setOffsetX(0);
-    setOffsetY(0);
-  };
+  const handleSelect = useCallback(
+    async (files: File[]) => {
+      const f = files[0];
+      if (!f) return;
+      if (imgUrl) URL.revokeObjectURL(imgUrl);
+      const { img, objectUrl } = await loadImageFromFile(f);
+      imgRef.current = img;
+      setFile(f);
+      setImgUrl(objectUrl);
+      setNatural({ w: img.naturalWidth, h: img.naturalHeight });
+      setCustomW(img.naturalWidth);
+      setCustomH(img.naturalHeight);
+      setZoom(1);
+      setOffsetX(0);
+      setOffsetY(0);
+    },
+    [imgUrl]
+  );
+
+  useClipboardPaste(handleSelect);
+
+  const activePreset =
+    presetId === "free"
+      ? {
+          id: "free",
+          label: "Bebas",
+          ratio: Math.max(1, customW) / Math.max(1, customH),
+          outW: Math.max(1, customW),
+          outH: Math.max(1, customH),
+        }
+      : (CROP_PRESETS.find((p) => p.id === presetId) ?? CROP_PRESETS[2]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -91,9 +94,13 @@ export function CropTool() {
 
     const previewMax = 460;
     const pW =
-      preset.ratio >= 1 ? previewMax : Math.round(previewMax * preset.ratio);
+      activePreset.ratio >= 1
+        ? previewMax
+        : Math.max(120, Math.round(previewMax * activePreset.ratio));
     const pH =
-      preset.ratio >= 1 ? Math.round(previewMax / preset.ratio) : previewMax;
+      activePreset.ratio >= 1
+        ? Math.max(120, Math.round(previewMax / activePreset.ratio))
+        : previewMax;
 
     canvas.width = pW;
     canvas.height = pH;
@@ -104,7 +111,6 @@ export function CropTool() {
     ctx.fillStyle = "#18181B";
     ctx.fillRect(0, 0, pW, pH);
 
-    // Base cover scale
     const coverScale = Math.max(pW / natural.w, pH / natural.h) * zoom;
     const drawW = natural.w * coverScale;
     const drawH = natural.h * coverScale;
@@ -116,50 +122,51 @@ export function CropTool() {
 
     ctx.drawImage(img, dx, dy, drawW, drawH);
 
-    // Rule of thirds grid
-    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    // Rule of thirds 3x3 grid
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
     ctx.lineWidth = 1;
     for (let i = 1; i <= 2; i++) {
       ctx.beginPath();
-      ctx.moveTo((pW * i) / 3, 0);
-      ctx.lineTo((pW * i) / 3, pH);
+      ctx.moveTo(Math.round((pW * i) / 3) + 0.5, 0);
+      ctx.lineTo(Math.round((pW * i) / 3) + 0.5, pH);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(0, (pH * i) / 3);
-      ctx.lineTo(pW, (pH * i) / 3);
+      ctx.moveTo(0, Math.round((pH * i) / 3) + 0.5);
+      ctx.lineTo(pW, Math.round((pH * i) / 3) + 0.5);
       ctx.stroke();
     }
-  }, [natural, preset, zoom, offsetX, offsetY]);
+  }, [natural, activePreset.ratio, zoom, offsetX, offsetY]);
 
   const handleExport = async () => {
     const img = imgRef.current;
     if (!img || !natural || !file) return;
 
     const outCanvas = document.createElement("canvas");
-    outCanvas.width = preset.outW;
-    outCanvas.height = preset.outH;
+    outCanvas.width = activePreset.outW;
+    outCanvas.height = activePreset.outH;
     const ctx = outCanvas.getContext("2d");
     if (!ctx) return;
 
     if (format === "image/jpeg") {
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, preset.outW, preset.outH);
+      ctx.fillRect(0, 0, activePreset.outW, activePreset.outH);
     }
 
     const coverScale =
-      Math.max(preset.outW / natural.w, preset.outH / natural.h) * zoom;
+      Math.max(activePreset.outW / natural.w, activePreset.outH / natural.h) *
+      zoom;
     const drawW = natural.w * coverScale;
     const drawH = natural.h * coverScale;
-    const maxPanX = Math.max(0, (drawW - preset.outW) / 2);
-    const maxPanY = Math.max(0, (drawH - preset.outH) / 2);
-    const dx = (preset.outW - drawW) / 2 + offsetX * maxPanX;
-    const dy = (preset.outH - drawH) / 2 + offsetY * maxPanY;
+    const maxPanX = Math.max(0, (drawW - activePreset.outW) / 2);
+    const maxPanY = Math.max(0, (drawH - activePreset.outH) / 2);
+    const dx = (activePreset.outW - drawW) / 2 + offsetX * maxPanX;
+    const dy = (activePreset.outH - drawH) / 2 + offsetY * maxPanY;
 
     ctx.drawImage(img, dx, dy, drawW, drawH);
 
     const blob = await canvasToBlob(outCanvas, format, 0.95);
     const ext = format === "image/png" ? "png" : "jpg";
-    downloadBlob(blob, `${getBaseName(file.name)}-${preset.id}.${ext}`);
+    downloadBlob(blob, `${getBaseName(file.name)}-${activePreset.id}.${ext}`);
   };
 
   return (
@@ -167,16 +174,20 @@ export function CropTool() {
       {!file ? (
         <DropZone
           onFilesSelected={handleSelect}
-          label="Pilih foto untuk dipotong sesuai preset Pas Foto atau Marketplace"
-          hint="Geser posisi & atur zoom secara presisi. Output siap unggah."
+          label="Pilih, seret, atau tempel (Ctrl+V) foto untuk dipotong"
+          hint="Preset Pas Foto 3×4, 4×6, Marketplace 1:1, 9:16, 16:9, atau Bebas."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="flex flex-col items-center justify-center rounded-md border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
-            <div className="mb-3 flex w-full items-center justify-between border-b border-[#E4E4E7] pb-2.5 text-xs dark:border-[#27272A]">
-              <span className="font-mono tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                Target Output: {preset.outW}×{preset.outH} px ({preset.label})
-              </span>
+        <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+            <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-2.5 text-xs dark:border-[#27272A]">
+              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                <span>Asli: {natural?.w}×{natural?.h} px</span>
+                <span>→</span>
+                <span className="font-semibold text-[#059669]">
+                  Output: {activePreset.outW}×{activePreset.outH} px
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => {
@@ -185,7 +196,7 @@ export function CropTool() {
                   setImgUrl(null);
                   setNatural(null);
                 }}
-                className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] px-2 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] px-2.5 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Ganti Foto
@@ -194,6 +205,13 @@ export function CropTool() {
 
             <canvas
               ref={canvasRef}
+              onWheel={(e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.1 : -0.1;
+                setZoom((z) =>
+                  Number(Math.max(1, Math.min(3, z + delta)).toFixed(2))
+                );
+              }}
               onPointerDown={(e) => {
                 draggingRef.current = {
                   active: true,
@@ -220,17 +238,17 @@ export function CropTool() {
               onPointerLeave={() => {
                 draggingRef.current.active = false;
               }}
-              className="max-h-[480px] max-w-full cursor-move rounded border border-[#059669]/60 touch-none"
+              className="max-h-[480px] max-w-full cursor-move rounded-md border border-[#059669]/60 touch-none"
             />
-            <p className="mt-2 text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Seret gambar di dalam bingkai untuk menyesuaikan posisi subjek.
+            <p className="mt-2 font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+              Seret kanvas untuk geser posisi • Scroll untuk zoom
             </p>
           </div>
 
-          <div className="space-y-4 rounded-md border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+          <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
-                Preset Ukuran
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
+                Preset Rasio & Output
               </span>
               <div className="mt-2 space-y-1.5">
                 {CROP_PRESETS.map((p) => (
@@ -238,12 +256,12 @@ export function CropTool() {
                     key={p.id}
                     type="button"
                     onClick={() => {
-                      setPreset(p);
+                      setPresetId(p.id);
                       setOffsetX(0);
                       setOffsetY(0);
                     }}
-                    className={`flex w-full items-center justify-between rounded border px-3 py-2 text-xs font-medium ${
-                      preset.id === p.id
+                    className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs font-medium ${
+                      presetId === p.id
                         ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                         : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
                     }`}
@@ -254,14 +272,67 @@ export function CropTool() {
                     </span>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresetId("free");
+                    setOffsetX(0);
+                    setOffsetY(0);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs font-medium ${
+                    presetId === "free"
+                      ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
+                      : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                  }`}
+                >
+                  <span>Bebas (Kustom)</span>
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {customW}×{customH}
+                  </span>
+                </button>
               </div>
             </div>
 
+            {presetId === "free" && (
+              <div className="grid grid-cols-2 gap-2 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] p-2.5 dark:border-[#27272A] dark:bg-[#09090B]">
+                <div>
+                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                    Lebar (px)
+                  </label>
+                  <input
+                    type="number"
+                    min={16}
+                    max={8000}
+                    value={customW}
+                    onChange={(e) =>
+                      setCustomW(Math.max(16, Number(e.target.value) || 16))
+                    }
+                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#111113]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                    Tinggi (px)
+                  </label>
+                  <input
+                    type="number"
+                    min={16}
+                    max={8000}
+                    value={customH}
+                    onChange={(e) =>
+                      setCustomH(Math.max(16, Number(e.target.value) || 16))
+                    }
+                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#111113]"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium">Zoom</span>
+                <span className="font-medium">Zoom Kanvas</span>
                 <span className="font-mono tabular-nums text-[#059669]">
-                  {zoom.toFixed(2)}×
+                  {Math.round(zoom * 100)}%
                 </span>
               </div>
               <input
@@ -283,7 +354,7 @@ export function CropTool() {
                     key={fmt}
                     type="button"
                     onClick={() => setFormat(fmt)}
-                    className={`rounded border py-1.5 font-mono text-xs ${
+                    className={`rounded-md border py-1.5 font-mono text-xs ${
                       format === fmt
                         ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
                         : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
@@ -298,10 +369,10 @@ export function CropTool() {
             <button
               type="button"
               onClick={handleExport}
-              className="flex w-full items-center justify-center gap-2 rounded bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 font-mono text-xs font-semibold tabular-nums text-white transition-opacity hover:opacity-90"
             >
               <Download className="h-4 w-4" />
-              Potong & Unduh ({preset.outW}×{preset.outH})
+              Potong & Unduh ({activePreset.outW}×{activePreset.outH})
             </button>
           </div>
         </div>
