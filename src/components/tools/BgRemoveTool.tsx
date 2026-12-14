@@ -8,6 +8,7 @@ import {
   Loader2,
   Paintbrush,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Undo2,
@@ -21,6 +22,7 @@ import {
   loadImageFromFile,
   loadImageFromUrl,
 } from "@/lib/image-utils";
+import { refineForegroundCanvas } from "@/lib/mask-refine";
 import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 type BgOption = "transparent" | "#FFFFFF" | "#DB1514" | "#0052B4" | "custom";
@@ -36,7 +38,8 @@ export function BgRemoveTool() {
   const [hasResult, setHasResult] = useState(false);
   const [modelQuality, setModelQuality] =
     useState<ModelQuality>("isnet_quint8");
-  const [featherPx, setFeatherPx] = useState<number>(0);
+  const [shrinkPx, setShrinkPx] = useState<number>(0.8);
+  const [alphaContrast, setAlphaContrast] = useState<number>(35);
   const [editMode, setEditMode] = useState<EditMode>("compare");
   const [brushSize, setBrushSize] = useState<number>(24);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(
@@ -77,40 +80,18 @@ export function BgRemoveTool() {
       const alphaCanvas = editedAlphaCanvasRef.current;
       if (!srcImg || !alphaCanvas) return null;
 
-      const w = alphaCanvas.width;
-      const h = alphaCanvas.height;
-
-      const fgCanvas = document.createElement("canvas");
-      fgCanvas.width = w;
-      fgCanvas.height = h;
-      const fgCtx = fgCanvas.getContext("2d");
-      if (!fgCtx) return null;
-
-      if (featherPx > 0) {
-        const blurredMask = document.createElement("canvas");
-        blurredMask.width = w;
-        blurredMask.height = h;
-        const mCtx = blurredMask.getContext("2d");
-        if (mCtx) {
-          mCtx.filter = `blur(${featherPx}px)`;
-          mCtx.drawImage(alphaCanvas, 0, 0);
-          mCtx.filter = "none";
-          fgCtx.drawImage(blurredMask, 0, 0);
-          fgCtx.globalCompositeOperation = "source-in";
-          fgCtx.drawImage(srcImg, 0, 0, w, h);
-          fgCtx.globalCompositeOperation = "source-over";
-        }
-      } else {
-        fgCtx.drawImage(alphaCanvas, 0, 0);
-        fgCtx.globalCompositeOperation = "source-in";
-        fgCtx.drawImage(srcImg, 0, 0, w, h);
-        fgCtx.globalCompositeOperation = "source-over";
-      }
+      const fgCanvas = refineForegroundCanvas(srcImg, alphaCanvas, {
+        shrinkPx,
+        alphaContrast,
+      });
+      if (!fgCanvas) return null;
 
       if (!backgroundColor) {
         return fgCanvas;
       }
 
+      const w = fgCanvas.width;
+      const h = fgCanvas.height;
       const out = document.createElement("canvas");
       out.width = w;
       out.height = h;
@@ -121,7 +102,7 @@ export function BgRemoveTool() {
       outCtx.drawImage(fgCanvas, 0, 0);
       return out;
     },
-    [featherPx]
+    [shrinkPx, alphaContrast]
   );
 
   const drawToTargetCanvas = useCallback(
@@ -146,7 +127,7 @@ export function BgRemoveTool() {
     } else {
       drawToTargetCanvas(brushCanvasRef.current);
     }
-  }, [hasResult, editMode, featherPx, drawToTargetCanvas]);
+  }, [hasResult, editMode, shrinkPx, alphaContrast, drawToTargetCanvas]);
 
   const handleSelectFile = useCallback(
     async (files: File[]) => {
@@ -173,12 +154,13 @@ export function BgRemoveTool() {
 
   useClipboardPaste(handleSelectFile);
 
-  const runRemoval = async () => {
+  const runRemoval = async (modelOverride?: ModelQuality) => {
     if (!sourceFile) return;
+    const activeModel = modelOverride ?? modelQuality;
     setIsProcessing(true);
     setErrorMsg(null);
     setProgressText(
-      modelQuality === "isnet"
+      activeModel === "isnet"
         ? "Memuat model presisi tinggi (isnet)..."
         : "Memuat model cepat (isnet_quint8)..."
     );
@@ -186,7 +168,7 @@ export function BgRemoveTool() {
     try {
       const { removeBackground } = await import("@imgly/background-removal");
       const blob = await removeBackground(sourceFile, {
-        model: modelQuality,
+        model: activeModel,
         progress: (key: string, current: number, total: number) => {
           if (total > 0) {
             const pct = Math.min(100, Math.round((current / total) * 100));
@@ -231,6 +213,14 @@ export function BgRemoveTool() {
       );
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleModelSwitch = (nextModel: ModelQuality) => {
+    if (nextModel === modelQuality) return;
+    setModelQuality(nextModel);
+    if (sourceFile && hasResult && !isProcessing) {
+      void runRemoval(nextModel);
     }
   };
 
@@ -501,6 +491,15 @@ export function BgRemoveTool() {
                 <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-md border border-[#0F766E]/40 bg-[#FFFFFF]/90 px-2 py-0.5 font-mono text-[10px] uppercase text-[#0F766E] dark:border-[#14B8A6]/40 dark:bg-[#1C1B19]/90 dark:text-[#14B8A6]">
                   Sesudah
                 </span>
+
+                {isProcessing && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#F5F4F0]/90 dark:bg-[#141312]/90">
+                    <Loader2 className="h-5 w-5 animate-spin text-[#0F766E] dark:text-[#14B8A6]" />
+                    <p className="font-mono text-xs font-medium tabular-nums">
+                      {progressText || "Memproses..."}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-3 rounded-md border border-[#DCD9D0] bg-[#FFFFFF] px-3 py-2 dark:border-[#2E2C28] dark:bg-[#1C1B19]">
@@ -553,35 +552,41 @@ export function BgRemoveTool() {
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={() => setModelQuality("isnet_quint8")}
-                className={`rounded-md border px-2 py-1.5 text-left text-xs transition-colors ${
+                disabled={isProcessing}
+                onClick={() => handleModelSwitch("isnet_quint8")}
+                className={`min-w-0 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:opacity-50 ${
                   modelQuality === "isnet_quint8"
                     ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
                     : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                 }`}
               >
-                <span className="block font-medium">Cepat</span>
-                <span className="font-mono text-[10px] opacity-80">
+                <span className="block truncate font-medium">Cepat</span>
+                <span className="block truncate font-mono text-[10px] opacity-80">
                   isnet_quint8
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => setModelQuality("isnet")}
-                className={`rounded-md border px-2 py-1.5 text-left text-xs transition-colors ${
+                disabled={isProcessing}
+                onClick={() => handleModelSwitch("isnet")}
+                className={`min-w-0 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:opacity-50 ${
                   modelQuality === "isnet"
                     ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
                     : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                 }`}
               >
-                <span className="block font-medium">Presisi Tinggi</span>
-                <span className="font-mono text-[10px] opacity-80">isnet</span>
+                <span className="block truncate font-medium">
+                  Presisi Tinggi
+                </span>
+                <span className="block truncate font-mono text-[10px] opacity-80">
+                  isnet
+                </span>
               </button>
             </div>
             <button
               type="button"
               disabled={isProcessing}
-              onClick={runRemoval}
+              onClick={() => void runRemoval()}
               className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {isProcessing ? (
@@ -598,28 +603,56 @@ export function BgRemoveTool() {
             </button>
           </div>
 
-          {/* Edge Feathering & Manual Brush (visible after result) */}
+          {/* Precision Anti-Halo Mask Controls + Manual Brush */}
           {hasResult && (
             <div className="space-y-3 border-t border-[#DCD9D0] pt-3.5 dark:border-[#2E2C28]">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
+                  Pemrosesan Masker
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#0F766E]/30 bg-[#0F766E]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#0F766E] dark:border-[#14B8A6]/30 dark:text-[#14B8A6]">
+                  <ShieldCheck className="h-3 w-3" />
+                  Anti-Halo
+                </span>
+              </div>
+
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium">Haluskan Tepi</span>
+                  <span className="font-medium">Kikis Tepi</span>
                   <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
-                    {featherPx.toFixed(1)} px
+                    {shrinkPx.toFixed(1)} px
                   </span>
                 </div>
                 <input
                   type="range"
                   min={0}
-                  max={4}
-                  step={0.5}
-                  value={featherPx}
-                  onChange={(e) => setFeatherPx(Number(e.target.value))}
+                  max={3}
+                  step={0.1}
+                  value={shrinkPx}
+                  onChange={(e) => setShrinkPx(Number(e.target.value))}
                   className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#0F766E]"
                 />
               </div>
 
               <div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium">Ketajaman Tepi</span>
+                  <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                    {alphaContrast}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={alphaContrast}
+                  onChange={(e) => setAlphaContrast(Number(e.target.value))}
+                  className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#0F766E]"
+                />
+              </div>
+
+              <div className="border-t border-[#DCD9D0] pt-3 dark:border-[#2E2C28]">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
                     Kuas Koreksi Manual
