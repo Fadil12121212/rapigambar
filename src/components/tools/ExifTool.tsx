@@ -96,202 +96,164 @@ export function ExifTool() {
     }
   };
 
+  if (!file) {
+    return (
+      <DropZone
+        onFilesSelected={handleSelect}
+        label="Seret, klik, atau tempel (Ctrl+V) foto untuk Inspeksi & Hapus EXIF"
+        hint="Periksa koordinat GPS & metadata kamera, lalu bersihkan 100% di browser"
+      />
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      {!file ? (
-        <DropZone
-          onFilesSelected={handleSelect}
-          label="Pilih, seret, atau tempel (Ctrl+V) foto untuk inspeksi EXIF/GPS"
-          hint="Periksa koordinat GPS & metadata kamera, lalu bersihkan 100% di browser."
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-          <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-2.5 text-xs dark:border-[#27272A]">
-              <span className="truncate font-medium">{file.name}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (previewUrl) URL.revokeObjectURL(previewUrl);
-                  setFile(null);
-                  setPreviewUrl(null);
-                  setReport(null);
-                  setCleanSize(null);
-                }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E4E4E7] px-2 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Ganti
-              </button>
-            </div>
-
-            <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl ?? ""}
-                alt="Pratinjau foto"
-                className="max-h-full max-w-full object-contain"
-              />
-            </div>
-
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#71717A] dark:text-[#A1A1AA]">
-                  Resolusi
-                </span>
-                <span className="font-mono tabular-nums">
-                  {dims ? `${dims.w}×${dims.h} px` : "-"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#71717A] dark:text-[#A1A1AA]">
-                  Ukuran Asli
-                </span>
-                <span className="font-mono tabular-nums">
-                  {formatBytes(file.size)}
-                </span>
-              </div>
-              {cleanSize !== null && (
-                <div className="flex justify-between">
-                  <span className="text-[#71717A] dark:text-[#A1A1AA]">
-                    Ukuran Bersih
-                  </span>
-                  <span className="font-mono tabular-nums text-[#059669]">
-                    {formatBytes(cleanSize)}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="border-t border-[#E4E4E7] pt-3 dark:border-[#27272A]">
-              <button
-                type="button"
-                disabled={isCleaning}
-                onClick={handleStripAndDownload}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                {isCleaning
-                  ? "Membersihkan Kanvas..."
-                  : "Hapus Semua Metadata & Unduh"}
-              </button>
-            </div>
+    <div className="flex flex-1 flex-col lg:flex-row">
+      {/* Left/Center Wide Preview */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#EAE8E1] dark:bg-[#0E0D0C]">
+        <div className="flex items-center justify-between border-b border-[#DCD9D0] bg-[#F5F4F0] px-4 py-2 text-xs dark:border-[#2E2C28] dark:bg-[#141312]">
+          <div className="flex items-center gap-3">
+            <span className="max-w-[220px] truncate font-medium">
+              {file.name}
+            </span>
+            <span className="font-mono text-[11px] tabular-nums text-[#636059] dark:text-[#9E9A90]">
+              {dims ? `${dims.w}×${dims.h} px` : "-"} • {formatBytes(file.size)}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (previewUrl) URL.revokeObjectURL(previewUrl);
+              setFile(null);
+              setPreviewUrl(null);
+              setReport(null);
+              setCleanSize(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#DCD9D0] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium hover:border-[#0F766E] dark:border-[#2E2C28] dark:bg-[#1C1B19]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Ganti Foto
+          </button>
+        </div>
 
-          <div className="space-y-4">
-            {cleanVerified && (
-              <div className="flex items-center gap-2.5 rounded-lg border border-[#059669]/40 bg-[#059669]/10 p-3 text-xs text-[#059669]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>
-                  Verifikasi biner mengonfirmasi{" "}
-                  <strong className="font-mono tabular-nums">0 tag EXIF/GPS</strong>{" "}
-                  tersisa pada berkas yang diunduh.
-                </span>
-              </div>
-            )}
-
-            <div className="overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111113]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 dark:border-[#27272A] dark:bg-[#09090B]">
-                <div className="flex items-center gap-2">
-                  {report?.hasGps || report?.hasExif ? (
-                    <ShieldAlert className="h-4 w-4 text-amber-500" />
-                  ) : (
-                    <ShieldCheck className="h-4 w-4 text-[#059669]" />
-                  )}
-                  <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider">
-                    Tabel Metadata EXIF / GPS
-                  </h2>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {report?.segmentsFound.length ? (
-                    report.segmentsFound.map((seg) => (
-                      <span
-                        key={seg}
-                        className="rounded-md border border-[#E4E4E7] px-1.5 py-0.5 font-mono text-[10px] dark:border-[#27272A]"
-                      >
-                        {seg}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="font-mono text-[11px] text-[#059669]">
-                      0 segmen EXIF/XMP
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {report?.hasGps && (
-                <div className="flex items-center gap-2 border-b border-[#E4E4E7] bg-amber-500/10 px-4 py-2.5 text-xs text-amber-700 dark:border-[#27272A] dark:text-amber-400">
-                  <MapPin className="h-4 w-4 shrink-0" />
-                  <span>
-                    Koordinat lokasi GPS terdeteksi. Hapus metadata sebelum
-                    membagikan foto ke publik.
-                  </span>
-                </div>
-              )}
-
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#E4E4E7] font-mono text-[10px] uppercase tracking-wider text-[#71717A] dark:border-[#27272A] dark:text-[#A1A1AA]">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Atribut (Key)</th>
-                    <th className="px-4 py-2 text-right font-medium">
-                      Nilai (Value)
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
-                  <tr>
-                    <td className="px-4 py-2 text-[#71717A] dark:text-[#A1A1AA]">
-                      Nama Berkas
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono font-medium">
-                      {file.name}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2 text-[#71717A] dark:text-[#A1A1AA]">
-                      Resolusi Piksel
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono tabular-nums font-medium">
-                      {dims ? `${dims.w}×${dims.h} px` : "-"}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2 text-[#71717A] dark:text-[#A1A1AA]">
-                      Tipe MIME
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono font-medium">
-                      {file.type || "image/*"}
-                    </td>
-                  </tr>
-                  {report?.tags.map((tag, idx) => (
-                    <tr key={`${tag.label}-${idx}`}>
-                      <td className="px-4 py-2 text-[#71717A] dark:text-[#A1A1AA]">
-                        {tag.label}
-                      </td>
-                      <td
-                        className={`px-4 py-2 text-right font-mono tabular-nums font-medium ${
-                          tag.category === "gps"
-                            ? "text-amber-600 dark:text-amber-400"
-                            : ""
-                        }`}
-                      >
-                        {tag.value}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {report && report.tags.length === 0 && (
-                <div className="border-t border-[#E4E4E7] px-4 py-3 text-xs text-[#71717A] dark:border-[#27272A] dark:text-[#A1A1AA]">
-                  Tidak ada tag kamera/GPS tertanam. Klik tombol hapus untuk
-                  menulis ulang kanvas bersih.
-                </div>
-              )}
-            </div>
+        <div className="flex flex-1 flex-col items-center justify-center p-4 lg:p-6">
+          <div className="flex h-[62vh] min-h-[320px] w-full max-w-4xl items-center justify-center overflow-hidden rounded-lg border border-[#DCD9D0] bg-[#FFFFFF] dark:border-[#2E2C28] dark:bg-[#1C1B19]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl ?? ""}
+              alt="Pratinjau foto"
+              className="max-h-full max-w-full object-contain"
+            />
           </div>
         </div>
-      )}
+      </div>
+
+      {/* Right Inspector */}
+      <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[#DCD9D0] bg-[#FFFFFF] p-4 dark:border-[#2E2C28] dark:bg-[#1C1B19] lg:w-80 xl:w-96 lg:border-t-0 lg:border-l">
+        <div className="space-y-3 overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              {report?.hasGps || report?.hasExif ? (
+                <ShieldAlert className="h-4 w-4 text-amber-500" />
+              ) : (
+                <ShieldCheck className="h-4 w-4 text-[#0F766E] dark:text-[#14B8A6]" />
+              )}
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider">
+                Inspeksi EXIF / GPS
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-[#636059] dark:text-[#9E9A90]">
+              {report?.segmentsFound.length
+                ? report.segmentsFound.join(", ")
+                : "0 segmen"}
+            </span>
+          </div>
+
+          {report?.hasGps && (
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-400">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Koordinat lokasi GPS terdeteksi. Hapus metadata sebelum
+                membagikan foto ke publik.
+              </span>
+            </div>
+          )}
+
+          {cleanVerified && (
+            <div className="flex items-start gap-2 rounded-md border border-[#0F766E]/40 bg-[#0F766E]/10 p-2.5 text-xs text-[#0F766E] dark:border-[#14B8A6]/40 dark:text-[#14B8A6]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Verifikasi biner:{" "}
+                <strong className="font-mono tabular-nums">0 tag EXIF/GPS</strong>{" "}
+                tersisa ({cleanSize ? formatBytes(cleanSize) : ""}).
+              </span>
+            </div>
+          )}
+
+          <div className="overflow-hidden rounded-md border border-[#DCD9D0] dark:border-[#2E2C28]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#DCD9D0] bg-[#F5F4F0] font-mono text-[10px] uppercase tracking-wider text-[#636059] dark:border-[#2E2C28] dark:bg-[#141312] dark:text-[#9E9A90]">
+                <tr>
+                  <th className="px-3 py-1.5 font-medium">Atribut</th>
+                  <th className="px-3 py-1.5 text-right font-medium">Nilai</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DCD9D0] dark:divide-[#2E2C28]">
+                <tr>
+                  <td className="px-3 py-2 text-[#636059] dark:text-[#9E9A90]">
+                    Resolusi
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums font-medium">
+                    {dims ? `${dims.w}×${dims.h} px` : "-"}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 text-[#636059] dark:text-[#9E9A90]">
+                    Ukuran Asli
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums font-medium">
+                    {formatBytes(file.size)}
+                  </td>
+                </tr>
+                {report?.tags.map((tag, idx) => (
+                  <tr key={`${tag.label}-${idx}`}>
+                    <td className="px-3 py-2 text-[#636059] dark:text-[#9E9A90]">
+                      {tag.label}
+                    </td>
+                    <td
+                      className={`px-3 py-2 text-right font-mono tabular-nums font-medium ${
+                        tag.category === "gps"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : ""
+                      }`}
+                    >
+                      {tag.value}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {report && report.tags.length === 0 && (
+              <div className="border-t border-[#DCD9D0] px-3 py-2.5 text-[11px] text-[#636059] dark:border-[#2E2C28] dark:text-[#9E9A90]">
+                Tidak ada tag kamera/GPS tertanam.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6 border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
+          <button
+            type="button"
+            disabled={isCleaning}
+            onClick={handleStripAndDownload}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {isCleaning
+              ? "Membersihkan Kanvas..."
+              : "Hapus Semua Metadata & Unduh"}
+          </button>
+        </div>
+      </aside>
     </div>
   );
 }

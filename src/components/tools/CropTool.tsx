@@ -92,7 +92,7 @@ export function CropTool() {
     const img = imgRef.current;
     if (!canvas || !img || !natural) return;
 
-    const previewMax = 460;
+    const previewMax = 520;
     const pW =
       activePreset.ratio >= 1
         ? previewMax
@@ -108,7 +108,7 @@ export function CropTool() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.fillStyle = "#18181B";
+    ctx.fillStyle = "#0E0D0C";
     ctx.fillRect(0, 0, pW, pH);
 
     const coverScale = Math.max(pW / natural.w, pH / natural.h) * zoom;
@@ -122,7 +122,6 @@ export function CropTool() {
 
     ctx.drawImage(img, dx, dy, drawW, drawH);
 
-    // Rule of thirds 3x3 grid
     ctx.strokeStyle = "rgba(255,255,255,0.35)";
     ctx.lineWidth = 1;
     for (let i = 1; i <= 2; i++) {
@@ -169,214 +168,222 @@ export function CropTool() {
     downloadBlob(blob, `${getBaseName(file.name)}-${activePreset.id}.${ext}`);
   };
 
+  if (!file) {
+    return (
+      <DropZone
+        onFilesSelected={handleSelect}
+        label="Seret, klik, atau tempel (Ctrl+V) foto untuk Potong & Pas Foto"
+        hint="Preset Pas Foto 3×4, 4×6, Marketplace 1:1, Story 9:16, 16:9, atau Bebas"
+      />
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      {!file ? (
-        <DropZone
-          onFilesSelected={handleSelect}
-          label="Pilih, seret, atau tempel (Ctrl+V) foto untuk dipotong"
-          hint="Preset Pas Foto 3×4, 4×6, Marketplace 1:1, 9:16, 16:9, atau Bebas."
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_310px]">
-          <div className="flex flex-col items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
-            <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-2.5 text-xs dark:border-[#27272A]">
-              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                <span>Asli: {natural?.w}×{natural?.h} px</span>
-                <span>→</span>
-                <span className="font-semibold text-[#059669]">
-                  Output: {activePreset.outW}×{activePreset.outH} px
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (imgUrl) URL.revokeObjectURL(imgUrl);
-                  setFile(null);
-                  setImgUrl(null);
-                  setNatural(null);
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] px-2.5 py-1 text-xs hover:border-[#059669] dark:border-[#27272A]"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Ganti Foto
-              </button>
-            </div>
-
-            <canvas
-              ref={canvasRef}
-              onWheel={(e) => {
-                e.preventDefault();
-                const delta = e.deltaY < 0 ? 0.1 : -0.1;
-                setZoom((z) =>
-                  Number(Math.max(1, Math.min(3, z + delta)).toFixed(2))
-                );
-              }}
-              onPointerDown={(e) => {
-                draggingRef.current = {
-                  active: true,
-                  startX: e.clientX,
-                  startY: e.clientY,
-                  origOX: offsetX,
-                  origOY: offsetY,
-                };
-              }}
-              onPointerMove={(e) => {
-                if (!draggingRef.current.active) return;
-                const dx = (e.clientX - draggingRef.current.startX) / 140;
-                const dy = (e.clientY - draggingRef.current.startY) / 140;
-                setOffsetX(
-                  Math.max(-1, Math.min(1, draggingRef.current.origOX + dx))
-                );
-                setOffsetY(
-                  Math.max(-1, Math.min(1, draggingRef.current.origOY + dy))
-                );
-              }}
-              onPointerUp={() => {
-                draggingRef.current.active = false;
-              }}
-              onPointerLeave={() => {
-                draggingRef.current.active = false;
-              }}
-              className="max-h-[480px] max-w-full cursor-move rounded-md border border-[#059669]/60 touch-none"
-            />
-            <p className="mt-2 font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Seret kanvas untuk geser posisi • Scroll untuk zoom
-            </p>
+    <div className="flex flex-1 flex-col lg:flex-row">
+      {/* Left/Center Wide Canvas */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#EAE8E1] dark:bg-[#0E0D0C]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD9D0] bg-[#F5F4F0] px-4 py-2 text-xs dark:border-[#2E2C28] dark:bg-[#141312]">
+          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#636059] dark:text-[#9E9A90]">
+            <span>Asli: {natural?.w}×{natural?.h} px</span>
+            <span>→</span>
+            <span className="font-semibold text-[#0F766E] dark:text-[#14B8A6]">
+              Output: {activePreset.outW}×{activePreset.outH} px
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (imgUrl) URL.revokeObjectURL(imgUrl);
+              setFile(null);
+              setImgUrl(null);
+              setNatural(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#DCD9D0] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium hover:border-[#0F766E] dark:border-[#2E2C28] dark:bg-[#1C1B19]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Ganti Foto
+          </button>
+        </div>
 
-          <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
-            <div>
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
-                Preset Rasio & Output
-              </span>
-              <div className="mt-2 space-y-1.5">
-                {CROP_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setPresetId(p.id);
-                      setOffsetX(0);
-                      setOffsetY(0);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs font-medium ${
-                      presetId === p.id
-                        ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                        : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
-                    }`}
-                  >
-                    <span>{p.label}</span>
-                    <span className="font-mono text-[11px] tabular-nums">
-                      {p.outW}×{p.outH}
-                    </span>
-                  </button>
-                ))}
+        <div className="flex flex-1 flex-col items-center justify-center p-4 lg:p-6">
+          <canvas
+            ref={canvasRef}
+            onWheel={(e) => {
+              e.preventDefault();
+              const delta = e.deltaY < 0 ? 0.1 : -0.1;
+              setZoom((z) =>
+                Number(Math.max(1, Math.min(3, z + delta)).toFixed(2))
+              );
+            }}
+            onPointerDown={(e) => {
+              draggingRef.current = {
+                active: true,
+                startX: e.clientX,
+                startY: e.clientY,
+                origOX: offsetX,
+                origOY: offsetY,
+              };
+            }}
+            onPointerMove={(e) => {
+              if (!draggingRef.current.active) return;
+              const dx = (e.clientX - draggingRef.current.startX) / 140;
+              const dy = (e.clientY - draggingRef.current.startY) / 140;
+              setOffsetX(
+                Math.max(-1, Math.min(1, draggingRef.current.origOX + dx))
+              );
+              setOffsetY(
+                Math.max(-1, Math.min(1, draggingRef.current.origOY + dy))
+              );
+            }}
+            onPointerUp={() => {
+              draggingRef.current.active = false;
+            }}
+            onPointerLeave={() => {
+              draggingRef.current.active = false;
+            }}
+            className="max-h-[64vh] max-w-full cursor-move rounded-md border border-[#0F766E] touch-none"
+          />
+          <p className="mt-2.5 font-mono text-[11px] text-[#636059] dark:text-[#9E9A90]">
+            Seret kanvas untuk geser posisi • Scroll untuk zoom
+          </p>
+        </div>
+      </div>
+
+      {/* Right Inspector */}
+      <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[#DCD9D0] bg-[#FFFFFF] p-4 dark:border-[#2E2C28] dark:bg-[#1C1B19] lg:w-80 xl:w-96 lg:border-t-0 lg:border-l">
+        <div className="space-y-4">
+          <div>
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
+              Preset Rasio & Output
+            </span>
+            <div className="mt-2 space-y-1.5">
+              {CROP_PRESETS.map((p) => (
                 <button
+                  key={p.id}
                   type="button"
                   onClick={() => {
-                    setPresetId("free");
+                    setPresetId(p.id);
                     setOffsetX(0);
                     setOffsetY(0);
                   }}
                   className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs font-medium ${
-                    presetId === "free"
-                      ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                      : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                    presetId === p.id
+                      ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                   }`}
                 >
-                  <span>Bebas (Kustom)</span>
+                  <span>{p.label}</span>
                   <span className="font-mono text-[11px] tabular-nums">
-                    {customW}×{customH}
+                    {p.outW}×{p.outH}
                   </span>
                 </button>
-              </div>
-            </div>
-
-            {presetId === "free" && (
-              <div className="grid grid-cols-2 gap-2 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] p-2.5 dark:border-[#27272A] dark:bg-[#09090B]">
-                <div>
-                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                    Lebar (px)
-                  </label>
-                  <input
-                    type="number"
-                    min={16}
-                    max={8000}
-                    value={customW}
-                    onChange={(e) =>
-                      setCustomW(Math.max(16, Number(e.target.value) || 16))
-                    }
-                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#111113]"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                    Tinggi (px)
-                  </label>
-                  <input
-                    type="number"
-                    min={16}
-                    max={8000}
-                    value={customH}
-                    onChange={(e) =>
-                      setCustomH(Math.max(16, Number(e.target.value) || 16))
-                    }
-                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#111113]"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium">Zoom Kanvas</span>
-                <span className="font-mono tabular-nums text-[#059669]">
-                  {Math.round(zoom * 100)}%
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setPresetId("free");
+                  setOffsetX(0);
+                  setOffsetY(0);
+                }}
+                className={`flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs font-medium ${
+                  presetId === "free"
+                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                }`}
+              >
+                <span>Bebas (Kustom)</span>
+                <span className="font-mono text-[11px] tabular-nums">
+                  {customW}×{customH}
                 </span>
-              </div>
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="mt-2 h-1.5 w-full cursor-pointer accent-[#059669]"
-              />
+              </button>
             </div>
+          </div>
 
-            <div>
-              <label className="text-xs font-medium">Format Unduhan</label>
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                {(["image/jpeg", "image/png"] as const).map((fmt) => (
-                  <button
-                    key={fmt}
-                    type="button"
-                    onClick={() => setFormat(fmt)}
-                    className={`rounded-md border py-1.5 font-mono text-xs ${
-                      format === fmt
-                        ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                        : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
-                    }`}
-                  >
-                    {fmt === "image/jpeg" ? ".JPG" : ".PNG"}
-                  </button>
-                ))}
+          {presetId === "free" && (
+            <div className="grid grid-cols-2 gap-2 rounded-md border border-[#DCD9D0] bg-[#F5F4F0] p-2.5 dark:border-[#2E2C28] dark:bg-[#141312]">
+              <div>
+                <label className="text-[11px] text-[#636059] dark:text-[#9E9A90]">
+                  Lebar (px)
+                </label>
+                <input
+                  type="number"
+                  min={16}
+                  max={8000}
+                  value={customW}
+                  onChange={(e) =>
+                    setCustomW(Math.max(16, Number(e.target.value) || 16))
+                  }
+                  className="mt-1 w-full rounded-md border border-[#DCD9D0] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#0F766E] focus:outline-none dark:border-[#2E2C28] dark:bg-[#1C1B19]"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-[#636059] dark:text-[#9E9A90]">
+                  Tinggi (px)
+                </label>
+                <input
+                  type="number"
+                  min={16}
+                  max={8000}
+                  value={customH}
+                  onChange={(e) =>
+                    setCustomH(Math.max(16, Number(e.target.value) || 16))
+                  }
+                  className="mt-1 w-full rounded-md border border-[#DCD9D0] bg-[#FFFFFF] px-2 py-1 font-mono text-xs tabular-nums focus:border-[#0F766E] focus:outline-none dark:border-[#2E2C28] dark:bg-[#1C1B19]"
+                />
               </div>
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={handleExport}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 font-mono text-xs font-semibold tabular-nums text-white transition-opacity hover:opacity-90"
-            >
-              <Download className="h-4 w-4" />
-              Potong & Unduh ({activePreset.outW}×{activePreset.outH})
-            </button>
+          <div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium">Zoom Kanvas</span>
+              <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                {Math.round(zoom * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.05}
+              value={zoom}
+              onChange={(e) => setZoom(Number(e.target.value))}
+              className="mt-2 h-1.5 w-full cursor-pointer accent-[#0F766E]"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-medium">Format Unduhan</label>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {(["image/jpeg", "image/png"] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => setFormat(fmt)}
+                  className={`rounded-md border py-1.5 font-mono text-xs ${
+                    format === fmt
+                      ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                  }`}
+                >
+                  {fmt === "image/jpeg" ? ".JPG" : ".PNG"}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      )}
+
+        <div className="mt-6 border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
+          <button
+            type="button"
+            onClick={handleExport}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] px-3 py-2 font-mono text-xs font-semibold tabular-nums text-white transition-opacity hover:opacity-90"
+          >
+            <Download className="h-4 w-4" />
+            Potong & Unduh ({activePreset.outW}×{activePreset.outH})
+          </button>
+        </div>
+      </aside>
     </div>
   );
 }

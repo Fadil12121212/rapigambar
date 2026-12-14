@@ -154,12 +154,104 @@ export function ResizeTool() {
     );
   };
 
+  if (items.length === 0) {
+    return (
+      <DropZone
+        multiple
+        maxFiles={20}
+        onFilesSelected={handleFilesSelected}
+        label="Seret, klik, atau tempel (Ctrl+V) hingga 20 gambar untuk Ubah Ukuran"
+        hint="Resize massal via piksel atau persentase skala 100% di browser"
+      />
+    );
+  }
+
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[310px_1fr]">
-        <div className="space-y-4 rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] p-4 dark:border-[#27272A] dark:bg-[#111113]">
+    <div className="flex flex-1 flex-col lg:flex-row">
+      {/* Left/Center Wide List */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#EAE8E1] dark:bg-[#0E0D0C]">
+        <div className="flex items-center justify-between border-b border-[#DCD9D0] bg-[#F5F4F0] px-4 py-2 text-xs dark:border-[#2E2C28] dark:bg-[#141312]">
+          <span className="font-mono tabular-nums text-[#636059] dark:text-[#9E9A90]">
+            {items.length}/20 gambar
+          </span>
+          <button
+            type="button"
+            onClick={() => setItems([])}
+            className="text-[#636059] hover:text-red-500 dark:text-[#9E9A90]"
+          >
+            Kosongkan
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-3 p-4">
+          <DropZone
+            multiple
+            maxFiles={20}
+            compact
+            onFilesSelected={handleFilesSelected}
+            label={`Tambah gambar ke antrean (${items.length}/20)`}
+          />
+
+          <div className="overflow-hidden rounded-lg border border-[#DCD9D0] bg-[#FFFFFF] dark:border-[#2E2C28] dark:bg-[#1C1B19]">
+            <div className="divide-y divide-[#DCD9D0] dark:divide-[#2E2C28]">
+              {items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{item.file.name}</p>
+                    <p className="font-mono text-[11px] tabular-nums text-[#636059] dark:text-[#9E9A90]">
+                      {item.width}×{item.height} px (
+                      {formatBytes(item.file.size)})
+                      {item.outW && item.outH && item.resizedBlob && (
+                        <span className="text-[#0F766E] dark:text-[#14B8A6]">
+                          {" → "}
+                          {item.outW}×{item.outH} px (
+                          {formatBytes(item.resizedBlob.size)})
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {item.resizedBlob && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadBlob(
+                            item.resizedBlob!,
+                            `${getBaseName(item.file.name)}-${item.outW}x${item.outH}.${ext}`
+                          )
+                        }
+                        className="rounded-md border border-[#DCD9D0] p-1.5 hover:border-[#0F766E] hover:text-[#0F766E] dark:border-[#2E2C28] dark:hover:border-[#14B8A6] dark:hover:text-[#14B8A6]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setItems((prev) =>
+                          prev.filter((x) => x.id !== item.id)
+                        )
+                      }
+                      className="rounded-md border border-[#DCD9D0] p-1.5 text-[#636059] hover:border-red-500 hover:text-red-500 dark:border-[#2E2C28] dark:text-[#9E9A90]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Inspector */}
+      <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[#DCD9D0] bg-[#FFFFFF] p-4 dark:border-[#2E2C28] dark:bg-[#1C1B19] lg:w-80 xl:w-96 lg:border-t-0 lg:border-l">
+        <div className="space-y-4">
           <div>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#A1A1AA]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
               Metode Skala
             </span>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -168,8 +260,8 @@ export function ResizeTool() {
                 onClick={() => setMode("pixels")}
                 className={`rounded-md border py-2 text-xs font-medium ${
                   mode === "pixels"
-                    ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                    : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                 }`}
               >
                 Piksel (px)
@@ -179,8 +271,8 @@ export function ResizeTool() {
                 onClick={() => setMode("percent")}
                 className={`rounded-md border py-2 text-xs font-medium ${
                   mode === "percent"
-                    ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                    : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                 }`}
               >
                 Persentase (%)
@@ -188,9 +280,8 @@ export function ResizeTool() {
             </div>
           </div>
 
-          {/* Quick Scale Presets */}
           <div>
-            <span className="text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA]">
+            <span className="text-[11px] font-medium text-[#636059] dark:text-[#9E9A90]">
               Skala Cepat
             </span>
             <div className="mt-1.5 grid grid-cols-4 gap-1.5">
@@ -201,8 +292,8 @@ export function ResizeTool() {
                   onClick={() => applyQuickScale(pct)}
                   className={`rounded-md border py-1.5 font-mono text-[11px] tabular-nums ${
                     mode === "percent" && scalePct === pct
-                      ? "border-[#059669] bg-[#059669]/10 text-[#059669]"
-                      : "border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]"
+                      ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
                   }`}
                 >
                   {pct}%
@@ -220,8 +311,8 @@ export function ResizeTool() {
                   onClick={() => setLockAspect((v) => !v)}
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
                     lockAspect
-                      ? "border-[#059669]/40 bg-[#059669]/10 text-[#059669]"
-                      : "border-[#E4E4E7] text-[#71717A] dark:border-[#27272A]"
+                      ? "border-[#0F766E]/40 bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6]/40 dark:text-[#14B8A6]"
+                      : "border-[#DCD9D0] text-[#636059] dark:border-[#2E2C28] dark:text-[#9E9A90]"
                   }`}
                 >
                   {lockAspect ? (
@@ -234,7 +325,7 @@ export function ResizeTool() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                  <label className="text-[11px] text-[#636059] dark:text-[#9E9A90]">
                     Lebar (px)
                   </label>
                   <input
@@ -243,11 +334,11 @@ export function ResizeTool() {
                     max={10000}
                     value={targetW}
                     onChange={(e) => handleWidthChange(Number(e.target.value))}
-                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+                    className="mt-1 w-full rounded-md border border-[#DCD9D0] bg-[#F5F4F0] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#0F766E] focus:outline-none dark:border-[#2E2C28] dark:bg-[#141312]"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                  <label className="text-[11px] text-[#636059] dark:text-[#9E9A90]">
                     Tinggi (px)
                   </label>
                   <input
@@ -257,7 +348,7 @@ export function ResizeTool() {
                     value={targetH}
                     disabled={lockAspect}
                     onChange={(e) => handleHeightChange(Number(e.target.value))}
-                    className="mt-1 w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#059669] focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#09090B]"
+                    className="mt-1 w-full rounded-md border border-[#DCD9D0] bg-[#F5F4F0] px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#0F766E] focus:outline-none disabled:opacity-60 dark:border-[#2E2C28] dark:bg-[#141312]"
                   />
                 </div>
               </div>
@@ -266,7 +357,7 @@ export function ResizeTool() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium">Skala Persentase</span>
-                <span className="font-mono tabular-nums text-[#059669]">
+                <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
                   {scalePct}%
                 </span>
               </div>
@@ -277,7 +368,7 @@ export function ResizeTool() {
                 step={5}
                 value={scalePct}
                 onChange={(e) => setScalePct(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer accent-[#059669]"
+                className="h-1.5 w-full cursor-pointer accent-[#0F766E]"
               />
             </div>
           )}
@@ -287,118 +378,42 @@ export function ResizeTool() {
             <select
               value={outputMime}
               onChange={(e) => setOutputMime(e.target.value)}
-              className="mt-1.5 w-full rounded-md border border-[#E4E4E7] bg-[#FAFAFA] px-2.5 py-2 text-xs font-medium focus:border-[#059669] focus:outline-none dark:border-[#27272A] dark:bg-[#09090B]"
+              className="mt-1.5 w-full rounded-md border border-[#DCD9D0] bg-[#F5F4F0] px-2.5 py-2 text-xs font-medium focus:border-[#0F766E] focus:outline-none dark:border-[#2E2C28] dark:bg-[#141312]"
             >
               <option value="image/webp">WebP</option>
               <option value="image/jpeg">JPEG / JPG</option>
               <option value="image/png">PNG</option>
             </select>
           </div>
-
-          <div className="space-y-2 border-t border-[#E4E4E7] pt-3 dark:border-[#27272A]">
-            <button
-              type="button"
-              disabled={items.length === 0 || isProcessing}
-              onClick={processResize}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#059669] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Mengubah Ukuran...
-                </>
-              ) : (
-                `Ubah Ukuran ${items.length} Gambar`
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={readyCount === 0}
-              onClick={downloadAllZip}
-              className="flex w-full items-center justify-center gap-2 rounded-md border border-[#E4E4E7] bg-[#09090B] px-3 py-2 text-xs font-semibold text-[#FAFAFA] transition-opacity hover:opacity-90 disabled:opacity-40 dark:border-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B]"
-            >
-              <Archive className="h-4 w-4" />
-              Unduh Semua (.ZIP)
-            </button>
-          </div>
         </div>
 
-        <div className="space-y-4">
-          <DropZone
-            multiple
-            maxFiles={20}
-            compact={items.length > 0}
-            onFilesSelected={handleFilesSelected}
-            label={`Unggah hingga 20 gambar (${items.length}/20)`}
-            hint="Resize massal lokal di browser"
-          />
-
-          {items.length > 0 && (
-            <div className="overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FFFFFF] dark:border-[#27272A] dark:bg-[#111113]">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 text-xs dark:border-[#27272A] dark:bg-[#09090B]">
-                <span className="font-mono tabular-nums">{items.length} gambar</span>
-                <button
-                  type="button"
-                  onClick={() => setItems([])}
-                  className="text-[#71717A] hover:text-red-500"
-                >
-                  Kosongkan
-                </button>
-              </div>
-              <div className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{item.file.name}</p>
-                      <p className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                        {item.width}×{item.height} px (
-                        {formatBytes(item.file.size)})
-                        {item.outW && item.outH && item.resizedBlob && (
-                          <span className="text-[#059669]">
-                            {" → "}
-                            {item.outW}×{item.outH} px (
-                            {formatBytes(item.resizedBlob.size)})
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {item.resizedBlob && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadBlob(
-                              item.resizedBlob!,
-                              `${getBaseName(item.file.name)}-${item.outW}x${item.outH}.${ext}`
-                            )
-                          }
-                          className="rounded-md border border-[#E4E4E7] p-1.5 hover:border-[#059669] hover:text-[#059669] dark:border-[#27272A]"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setItems((prev) =>
-                            prev.filter((x) => x.id !== item.id)
-                          )
-                        }
-                        className="rounded-md border border-[#E4E4E7] p-1.5 text-[#71717A] hover:border-red-500 hover:text-red-500 dark:border-[#27272A]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        <div className="mt-6 space-y-2 border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
+          <button
+            type="button"
+            disabled={items.length === 0 || isProcessing}
+            onClick={processResize}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            {isProcessing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Mengubah Ukuran...
+              </>
+            ) : (
+              `Ubah Ukuran ${items.length} Gambar`
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={readyCount === 0}
+            onClick={downloadAllZip}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#181715] px-3 py-2 text-xs font-semibold text-[#F4F2ED] transition-opacity hover:opacity-90 disabled:opacity-40 dark:bg-[#F4F2ED] dark:text-[#181715]"
+          >
+            <Archive className="h-4 w-4" />
+            Unduh Semua (.ZIP)
+          </button>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

@@ -3,30 +3,33 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --studio-bg: #fafafa;
+  --studio-bg: #f5f4f0;
   --studio-surface: #ffffff;
-  --studio-border: #e4e4e7;
-  --studio-text: #09090b;
-  --studio-muted: #71717a;
-  --studio-accent: #059669;
-  --checker-a: #f4f4f5;
-  --checker-b: #e4e4e7;
+  --studio-canvas: #eae8e1;
+  --studio-border: #dcd9d0;
+  --studio-text: #181715;
+  --studio-muted: #636059;
+  --studio-accent: #0f766e;
+  --checker-a: #eae8e1;
+  --checker-b: #dcd9d0;
 }
 
 .dark {
-  --studio-bg: #09090b;
-  --studio-surface: #111113;
-  --studio-border: #27272a;
-  --studio-text: #fafafa;
-  --studio-muted: #a1a1aa;
-  --studio-accent: #059669;
-  --checker-a: #18181b;
-  --checker-b: #27272a;
+  --studio-bg: #141312;
+  --studio-surface: #1c1b19;
+  --studio-canvas: #0e0d0c;
+  --studio-border: #2e2c28;
+  --studio-text: #f4f2ed;
+  --studio-muted: #9e9a90;
+  --studio-accent: #14b8a6;
+  --checker-a: #0e0d0c;
+  --checker-b: #1c1b19;
 }
 
 @theme inline {
   --color-background: var(--studio-bg);
   --color-surface: var(--studio-surface);
+  --color-canvas: var(--studio-canvas);
   --color-border: var(--studio-border);
   --color-foreground: var(--studio-text);
   --color-muted: var(--studio-muted);

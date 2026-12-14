@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAFAFA" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090B" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F4F0" },
+    { media: "(prefers-color-scheme: dark)", color: "#141312" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -80,7 +80,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-full bg-[#FAFAFA] text-[#09090B] dark:bg-[#09090B] dark:text-[#FAFAFA] antialiased selection:bg-[#059669]/20 selection:text-[#059669]">
+      <body className="min-h-full bg-[#F5F4F0] text-[#181715] dark:bg-[#141312] dark:text-[#F4F2ED] antialiased selection:bg-[#0F766E]/20 selection:text-[#0F766E] dark:selection:text-[#14B8A6]">
         {children}
       </body>
     </html>
