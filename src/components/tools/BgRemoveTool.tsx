@@ -38,8 +38,8 @@ export function BgRemoveTool() {
   const [hasResult, setHasResult] = useState(false);
   const [modelQuality, setModelQuality] =
     useState<ModelQuality>("isnet_quint8");
-  const [shrinkPx, setShrinkPx] = useState<number>(0.8);
-  const [alphaContrast, setAlphaContrast] = useState<number>(35);
+  const [shrinkPx, setShrinkPx] = useState<number>(1.2);
+  const [alphaContrast, setAlphaContrast] = useState<number>(45);
   const [editMode, setEditMode] = useState<EditMode>("compare");
   const [brushSize, setBrushSize] = useState<number>(24);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(
@@ -272,18 +272,58 @@ export function BgRemoveTool() {
       const cx = x1 + (x2 - x1) * t;
       const cy = y1 + (y2 - y1) * t;
 
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       if (editMode === "erase") {
+        const grad = ctx.createRadialGradient(
+          cx,
+          cy,
+          radius * 0.45,
+          cx,
+          cy,
+          radius
+        );
+        grad.addColorStop(0, "rgba(0,0,0,1)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
         ctx.globalCompositeOperation = "destination-out";
-        ctx.fillStyle = "rgba(0,0,0,1)";
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.save();
-        ctx.clip();
-        ctx.globalCompositeOperation = "source-over";
-        ctx.drawImage(srcImg, 0, 0, edit.width, edit.height);
-        ctx.restore();
+        // Soft feathered restore using temporary stamp canvas
+        const stampSize = Math.ceil(radius * 2) + 2;
+        const stamp = document.createElement("canvas");
+        stamp.width = stampSize;
+        stamp.height = stampSize;
+        const sCtx = stamp.getContext("2d");
+        if (sCtx) {
+          const half = stampSize / 2;
+          const grad = sCtx.createRadialGradient(
+            half,
+            half,
+            radius * 0.45,
+            half,
+            half,
+            radius
+          );
+          grad.addColorStop(0, "rgba(0,0,0,1)");
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          sCtx.fillStyle = grad;
+          sCtx.fillRect(0, 0, stampSize, stampSize);
+          sCtx.globalCompositeOperation = "source-in";
+          sCtx.drawImage(
+            srcImg,
+            cx - half,
+            cy - half,
+            stampSize,
+            stampSize,
+            0,
+            0,
+            stampSize,
+            stampSize
+          );
+          ctx.globalCompositeOperation = "source-over";
+          ctx.drawImage(stamp, cx - half, cy - half);
+        }
       }
     }
     ctx.restore();
@@ -626,7 +666,7 @@ export function BgRemoveTool() {
                 <input
                   type="range"
                   min={0}
-                  max={3}
+                  max={4}
                   step={0.1}
                   value={shrinkPx}
                   onChange={(e) => setShrinkPx(Number(e.target.value))}
