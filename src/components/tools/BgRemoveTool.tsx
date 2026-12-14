@@ -1,7 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Download, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Download,
+  Eraser,
+  Loader2,
+  Paintbrush,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Undo2,
+} from "lucide-react";
 import { DropZone } from "@/components/DropZone";
 import {
   canvasToBlob,
@@ -14,6 +24,8 @@ import {
 import { useClipboardPaste } from "@/lib/use-clipboard-paste";
 
 type BgOption = "transparent" | "#FFFFFF" | "#DB1514" | "#0052B4" | "custom";
+type ModelQuality = "isnet_quint8" | "isnet";
+type EditMode = "compare" | "erase" | "restore";
 
 export function BgRemoveTool() {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -21,8 +33,16 @@ export function BgRemoveTool() {
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number } | null>(
     null
   );
-  const [resultBlob, setResultBlob] = useState<Blob | null>(null);
-  const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const [hasResult, setHasResult] = useState(false);
+  const [modelQuality, setModelQuality] =
+    useState<ModelQuality>("isnet_quint8");
+  const [featherPx, setFeatherPx] = useState<number>(0);
+  const [editMode, setEditMode] = useState<EditMode>("compare");
+  const [brushSize, setBrushSize] = useState<number>(24);
+  const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(
+    null
+  );
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [progressText, setProgressText] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -30,12 +50,103 @@ export function BgRemoveTool() {
   const [bgOption, setBgOption] = useState<BgOption>("transparent");
   const [customColor, setCustomColor] = useState<string>("#0F766E");
 
+  const sourceImgRef = useRef<HTMLImageElement | null>(null);
+  const rawAiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const editedAlphaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const compareCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const brushCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef<boolean>(false);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+
   useEffect(() => {
     return () => {
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
     };
-  }, [sourceUrl, resultUrl]);
+  }, [sourceUrl]);
+
+  const activeBgColor =
+    bgOption === "transparent"
+      ? null
+      : bgOption === "custom"
+        ? customColor
+        : bgOption;
+
+  const buildComposedCanvas = useCallback(
+    (backgroundColor: string | null): HTMLCanvasElement | null => {
+      const srcImg = sourceImgRef.current;
+      const alphaCanvas = editedAlphaCanvasRef.current;
+      if (!srcImg || !alphaCanvas) return null;
+
+      const w = alphaCanvas.width;
+      const h = alphaCanvas.height;
+
+      const fgCanvas = document.createElement("canvas");
+      fgCanvas.width = w;
+      fgCanvas.height = h;
+      const fgCtx = fgCanvas.getContext("2d");
+      if (!fgCtx) return null;
+
+      if (featherPx > 0) {
+        const blurredMask = document.createElement("canvas");
+        blurredMask.width = w;
+        blurredMask.height = h;
+        const mCtx = blurredMask.getContext("2d");
+        if (mCtx) {
+          mCtx.filter = `blur(${featherPx}px)`;
+          mCtx.drawImage(alphaCanvas, 0, 0);
+          mCtx.filter = "none";
+          fgCtx.drawImage(blurredMask, 0, 0);
+          fgCtx.globalCompositeOperation = "source-in";
+          fgCtx.drawImage(srcImg, 0, 0, w, h);
+          fgCtx.globalCompositeOperation = "source-over";
+        }
+      } else {
+        fgCtx.drawImage(alphaCanvas, 0, 0);
+        fgCtx.globalCompositeOperation = "source-in";
+        fgCtx.drawImage(srcImg, 0, 0, w, h);
+        fgCtx.globalCompositeOperation = "source-over";
+      }
+
+      if (!backgroundColor) {
+        return fgCanvas;
+      }
+
+      const out = document.createElement("canvas");
+      out.width = w;
+      out.height = h;
+      const outCtx = out.getContext("2d");
+      if (!outCtx) return fgCanvas;
+      outCtx.fillStyle = backgroundColor;
+      outCtx.fillRect(0, 0, w, h);
+      outCtx.drawImage(fgCanvas, 0, 0);
+      return out;
+    },
+    [featherPx]
+  );
+
+  const drawToTargetCanvas = useCallback(
+    (target: HTMLCanvasElement | null) => {
+      if (!target) return;
+      const composed = buildComposedCanvas(null);
+      if (!composed) return;
+      target.width = composed.width;
+      target.height = composed.height;
+      const ctx = target.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, target.width, target.height);
+      ctx.drawImage(composed, 0, 0);
+    },
+    [buildComposedCanvas]
+  );
+
+  useEffect(() => {
+    if (!hasResult) return;
+    if (editMode === "compare") {
+      drawToTargetCanvas(compareCanvasRef.current);
+    } else {
+      drawToTargetCanvas(brushCanvasRef.current);
+    }
+  }, [hasResult, editMode, featherPx, drawToTargetCanvas]);
 
   const handleSelectFile = useCallback(
     async (files: File[]) => {
@@ -43,13 +154,13 @@ export function BgRemoveTool() {
       if (!file) return;
       setErrorMsg(null);
       if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-      setResultBlob(null);
-      setResultUrl(null);
+      setHasResult(false);
+      setEditMode("compare");
       setSliderPos(50);
 
       try {
         const { img, objectUrl } = await loadImageFromFile(file);
+        sourceImgRef.current = img;
         setSourceFile(file);
         setSourceUrl(objectUrl);
         setSourceDims({ w: img.naturalWidth, h: img.naturalHeight });
@@ -57,7 +168,7 @@ export function BgRemoveTool() {
         setErrorMsg("Gagal membaca berkas gambar.");
       }
     },
-    [sourceUrl, resultUrl]
+    [sourceUrl]
   );
 
   useClipboardPaste(handleSelectFile);
@@ -66,11 +177,16 @@ export function BgRemoveTool() {
     if (!sourceFile) return;
     setIsProcessing(true);
     setErrorMsg(null);
-    setProgressText("Memuat model segmentasi WASM...");
+    setProgressText(
+      modelQuality === "isnet"
+        ? "Memuat model presisi tinggi (isnet)..."
+        : "Memuat model cepat (isnet_quint8)..."
+    );
 
     try {
       const { removeBackground } = await import("@imgly/background-removal");
       const blob = await removeBackground(sourceFile, {
+        model: modelQuality,
         progress: (key: string, current: number, total: number) => {
           if (total > 0) {
             const pct = Math.min(100, Math.round((current / total) * 100));
@@ -86,10 +202,26 @@ export function BgRemoveTool() {
         },
       });
 
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
       const url = URL.createObjectURL(blob);
-      setResultBlob(blob);
-      setResultUrl(url);
+      const aiImg = await loadImageFromUrl(url);
+      URL.revokeObjectURL(url);
+
+      const rawCanvas = document.createElement("canvas");
+      rawCanvas.width = aiImg.naturalWidth;
+      rawCanvas.height = aiImg.naturalHeight;
+      const rawCtx = rawCanvas.getContext("2d");
+      if (rawCtx) rawCtx.drawImage(aiImg, 0, 0);
+      rawAiCanvasRef.current = rawCanvas;
+
+      const editCanvas = document.createElement("canvas");
+      editCanvas.width = aiImg.naturalWidth;
+      editCanvas.height = aiImg.naturalHeight;
+      const editCtx = editCanvas.getContext("2d");
+      if (editCtx) editCtx.drawImage(rawCanvas, 0, 0);
+      editedAlphaCanvasRef.current = editCanvas;
+
+      setHasResult(true);
+      setEditMode("compare");
       setProgressText("");
     } catch (err) {
       setErrorMsg(
@@ -102,49 +234,111 @@ export function BgRemoveTool() {
     }
   };
 
-  const activeBgColor =
-    bgOption === "transparent"
-      ? null
-      : bgOption === "custom"
-        ? customColor
-        : bgOption;
+  const resetEdits = () => {
+    const raw = rawAiCanvasRef.current;
+    const edit = editedAlphaCanvasRef.current;
+    if (!raw || !edit) return;
+    const ctx = edit.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, edit.width, edit.height);
+    ctx.drawImage(raw, 0, 0);
+    if (editMode === "compare") {
+      drawToTargetCanvas(compareCanvasRef.current);
+    } else {
+      drawToTargetCanvas(brushCanvasRef.current);
+    }
+  };
+
+  const applyBrushStroke = (
+    from: { x: number; y: number },
+    to: { x: number; y: number }
+  ) => {
+    const display = brushCanvasRef.current;
+    const edit = editedAlphaCanvasRef.current;
+    const srcImg = sourceImgRef.current;
+    if (!display || !edit || !srcImg) return;
+
+    const rect = display.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const scaleX = edit.width / rect.width;
+    const scaleY = edit.height / rect.height;
+    const radius = Math.max(1, (brushSize / 2) * scaleX);
+
+    const ctx = edit.getContext("2d");
+    if (!ctx) return;
+
+    const x1 = from.x * scaleX;
+    const y1 = from.y * scaleY;
+    const x2 = to.x * scaleX;
+    const y2 = to.y * scaleY;
+
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(1, radius * 0.35)));
+
+    ctx.save();
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const cx = x1 + (x2 - x1) * t;
+      const cy = y1 + (y2 - y1) * t;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      if (editMode === "erase") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.fillStyle = "rgba(0,0,0,1)";
+        ctx.fill();
+      } else {
+        ctx.save();
+        ctx.clip();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(srcImg, 0, 0, edit.width, edit.height);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+    drawToTargetCanvas(brushCanvasRef.current);
+  };
+
+  const getRelativePos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  };
 
   const handleDownload = async () => {
-    if (!resultBlob || !resultUrl || !sourceFile) return;
-    const baseName = getBaseName(sourceFile.name);
-
-    if (!activeBgColor) {
-      downloadBlob(resultBlob, `${baseName}-nobg.png`);
-      return;
-    }
-
+    if (!sourceFile) return;
+    const composed = buildComposedCanvas(activeBgColor);
+    if (!composed) return;
     try {
-      const img = await loadImageFromUrl(resultUrl);
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.fillStyle = activeBgColor;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
-      const composed = await canvasToBlob(canvas, "image/png", 1);
-      downloadBlob(composed, `${baseName}-bg.png`);
+      const blob = await canvasToBlob(composed, "image/png", 1);
+      const baseName = getBaseName(sourceFile.name);
+      downloadBlob(
+        blob,
+        `${baseName}-${activeBgColor ? "bg" : "nobg"}.png`
+      );
     } catch {
-      setErrorMsg("Gagal merender latar warna solid.");
+      setErrorMsg("Gagal mengekspor hasil PNG.");
     }
   };
 
   const resetAll = () => {
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    sourceImgRef.current = null;
+    rawAiCanvasRef.current = null;
+    editedAlphaCanvasRef.current = null;
     setSourceFile(null);
     setSourceUrl(null);
     setSourceDims(null);
-    setResultBlob(null);
-    setResultUrl(null);
+    setHasResult(false);
     setErrorMsg(null);
+    setEditMode("compare");
   };
+
+  const isLowRes =
+    sourceDims !== null && (sourceDims.w < 400 || sourceDims.h < 400);
 
   if (!sourceFile) {
     return (
@@ -161,8 +355,8 @@ export function BgRemoveTool() {
       {/* Left/Center Full-Canvas Area */}
       <div className="flex min-w-0 flex-1 flex-col bg-[#EAE8E1] dark:bg-[#0E0D0C]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD9D0] bg-[#F5F4F0] px-4 py-2 text-xs dark:border-[#2E2C28] dark:bg-[#141312]">
-          <div className="flex items-center gap-3">
-            <span className="max-w-[220px] truncate font-medium text-[#181715] dark:text-[#F4F2ED]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="max-w-[200px] truncate font-medium text-[#181715] dark:text-[#F4F2ED]">
               {sourceFile.name}
             </span>
             {sourceDims && (
@@ -184,8 +378,86 @@ export function BgRemoveTool() {
           </button>
         </div>
 
+        {isLowRes && (
+          <div className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Resolusi gambar rendah (
+              <span className="font-mono tabular-nums">
+                {sourceDims.w}×{sourceDims.h} px
+              </span>
+              , di bawah <span className="font-mono tabular-nums">400 px</span>):
+              tepi potongan dapat tampak bergerigi.
+            </span>
+          </div>
+        )}
+
         <div className="flex flex-1 flex-col items-center justify-center p-4 lg:p-6">
-          {resultUrl && sourceUrl ? (
+          {hasResult && editMode !== "compare" ? (
+            <div className="flex w-full max-w-4xl flex-col items-center gap-2">
+              <div
+                className={`relative flex max-h-[64vh] items-center justify-center overflow-hidden rounded-lg border border-[#DCD9D0] dark:border-[#2E2C28] ${
+                  activeBgColor ? "" : "studio-checkerboard"
+                }`}
+                style={
+                  activeBgColor ? { backgroundColor: activeBgColor } : undefined
+                }
+              >
+                <canvas
+                  ref={brushCanvasRef}
+                  onPointerEnter={(e) => setCursorPos(getRelativePos(e))}
+                  onPointerLeave={() => {
+                    setCursorPos(null);
+                    isDrawingRef.current = false;
+                    lastPointRef.current = null;
+                  }}
+                  onPointerDown={(e) => {
+                    const pos = getRelativePos(e);
+                    isDrawingRef.current = true;
+                    lastPointRef.current = pos;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    applyBrushStroke(pos, pos);
+                  }}
+                  onPointerMove={(e) => {
+                    const pos = getRelativePos(e);
+                    setCursorPos(pos);
+                    if (!isDrawingRef.current || !lastPointRef.current) return;
+                    applyBrushStroke(lastPointRef.current, pos);
+                    lastPointRef.current = pos;
+                  }}
+                  onPointerUp={(e) => {
+                    isDrawingRef.current = false;
+                    lastPointRef.current = null;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  className="max-h-[64vh] max-w-full cursor-none object-contain touch-none"
+                />
+
+                {cursorPos && (
+                  <div
+                    className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border ${
+                      editMode === "erase"
+                        ? "border-red-500 bg-red-500/15"
+                        : "border-[#0F766E] bg-[#0F766E]/15"
+                    }`}
+                    style={{
+                      left: cursorPos.x,
+                      top: cursorPos.y,
+                      width: brushSize,
+                      height: brushSize,
+                    }}
+                  />
+                )}
+              </div>
+              <p className="font-mono text-[11px] text-[#636059] dark:text-[#9E9A90]">
+                {editMode === "erase"
+                  ? "Mode Kuas Hapus: sapu area sisa latar untuk menghapus"
+                  : "Mode Kuas Pulihkan: sapu area subjek untuk mengembalikan piksel asli"}
+              </p>
+            </div>
+          ) : hasResult && sourceUrl ? (
             <div className="flex w-full max-w-4xl flex-col gap-3">
               <div
                 className={`relative flex h-[60vh] min-h-[340px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#DCD9D0] dark:border-[#2E2C28] ${
@@ -195,10 +467,8 @@ export function BgRemoveTool() {
                   activeBgColor ? { backgroundColor: activeBgColor } : undefined
                 }
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={resultUrl}
-                  alt="Hasil tanpa background"
+                <canvas
+                  ref={compareCanvasRef}
                   className="max-h-full max-w-full object-contain select-none"
                 />
 
@@ -274,11 +544,40 @@ export function BgRemoveTool() {
 
       {/* Right Inspector Panel */}
       <aside className="flex w-full shrink-0 flex-col justify-between border-t border-[#DCD9D0] bg-[#FFFFFF] p-4 dark:border-[#2E2C28] dark:bg-[#1C1B19] lg:w-80 xl:w-96 lg:border-t-0 lg:border-l">
-        <div className="space-y-5">
+        <div className="space-y-4">
+          {/* Model Precision */}
           <div>
             <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
               Segmentasi Subjek
             </h2>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setModelQuality("isnet_quint8")}
+                className={`rounded-md border px-2 py-1.5 text-left text-xs transition-colors ${
+                  modelQuality === "isnet_quint8"
+                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                }`}
+              >
+                <span className="block font-medium">Cepat</span>
+                <span className="font-mono text-[10px] opacity-80">
+                  isnet_quint8
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModelQuality("isnet")}
+                className={`rounded-md border px-2 py-1.5 text-left text-xs transition-colors ${
+                  modelQuality === "isnet"
+                    ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                    : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                }`}
+              >
+                <span className="block font-medium">Presisi Tinggi</span>
+                <span className="font-mono text-[10px] opacity-80">isnet</span>
+              </button>
+            </div>
             <button
               type="button"
               disabled={isProcessing}
@@ -293,14 +592,113 @@ export function BgRemoveTool() {
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  {resultUrl ? "Proses Ulang HD" : "Hapus Background HD"}
+                  {hasResult ? "Proses Ulang HD" : "Hapus Background HD"}
                 </>
               )}
             </button>
           </div>
 
-          <div className="border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
-            <h3 className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
+          {/* Edge Feathering & Manual Brush (visible after result) */}
+          {hasResult && (
+            <div className="space-y-3 border-t border-[#DCD9D0] pt-3.5 dark:border-[#2E2C28]">
+              <div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium">Haluskan Tepi</span>
+                  <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                    {featherPx.toFixed(1)} px
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={4}
+                  step={0.5}
+                  value={featherPx}
+                  onChange={(e) => setFeatherPx(Number(e.target.value))}
+                  className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#0F766E]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
+                    Kuas Koreksi Manual
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetEdits}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#636059] hover:text-[#0F766E] dark:text-[#9E9A90] dark:hover:text-[#14B8A6]"
+                  >
+                    <Undo2 className="h-3 w-3" />
+                    Reset Koreksi
+                  </button>
+                </div>
+
+                <div className="mt-2 grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditMode("compare")}
+                    className={`flex flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-[11px] font-medium ${
+                      editMode === "compare"
+                        ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                        : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>Geser</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditMode("erase")}
+                    className={`flex flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-[11px] font-medium ${
+                      editMode === "erase"
+                        ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                        : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                    }`}
+                  >
+                    <Eraser className="h-3.5 w-3.5" />
+                    <span>Kuas Hapus</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditMode("restore")}
+                    className={`flex flex-col items-center gap-1 rounded-md border px-1.5 py-2 text-[11px] font-medium ${
+                      editMode === "restore"
+                        ? "border-[#0F766E] bg-[#0F766E]/10 text-[#0F766E] dark:border-[#14B8A6] dark:text-[#14B8A6]"
+                        : "border-[#DCD9D0] bg-[#F5F4F0] dark:border-[#2E2C28] dark:bg-[#141312]"
+                    }`}
+                  >
+                    <Paintbrush className="h-3.5 w-3.5" />
+                    <span>Pulihkan</span>
+                  </button>
+                </div>
+
+                {editMode !== "compare" && (
+                  <div className="mt-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium">Ukuran Kuas</span>
+                      <span className="font-mono tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                        {brushSize} px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={5}
+                      max={80}
+                      step={1}
+                      value={brushSize}
+                      onChange={(e) => setBrushSize(Number(e.target.value))}
+                      className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#0F766E]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Background Replacement */}
+          <div className="border-t border-[#DCD9D0] pt-3.5 dark:border-[#2E2C28]">
+            <h3 className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#636059] dark:text-[#9E9A90]">
               Latar Pengganti
             </h3>
             <div className="grid grid-cols-2 gap-1.5">
@@ -370,18 +768,10 @@ export function BgRemoveTool() {
           )}
         </div>
 
-        <div className="mt-6 border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
-          {resultBlob && (
-            <div className="mb-2.5 flex items-center justify-between text-xs text-[#636059] dark:text-[#9E9A90]">
-              <span>Output PNG</span>
-              <span className="font-mono tabular-nums text-[#181715] dark:text-[#F4F2ED]">
-                {formatBytes(resultBlob.size)}
-              </span>
-            </div>
-          )}
+        <div className="mt-5 border-t border-[#DCD9D0] pt-4 dark:border-[#2E2C28]">
           <button
             type="button"
-            disabled={!resultBlob}
+            disabled={!hasResult}
             onClick={handleDownload}
             className="flex w-full items-center justify-center gap-2 rounded-md bg-[#181715] px-3 py-2 text-xs font-semibold text-[#F4F2ED] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#F4F2ED] dark:text-[#181715]"
           >
