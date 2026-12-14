@@ -500,7 +500,68 @@ export function BgRemoveTool() {
           </div>
         )}
 
-        <div className="flex flex-1 flex-col items-center justify-center p-4 lg:p-6">
+        {/* Quick Inline Canvas Edit Toolbar (always visible after segmentation) */}
+        {hasResult && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD9D0] bg-[#FFFFFF] px-3 py-1.5 text-xs dark:border-[#2E2C28] dark:bg-[#1C1B19]">
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  ["compare", "Geser", SlidersHorizontal],
+                  ["magic", "Hapus Area", Wand2],
+                  ["erase", "Kuas Hapus", Eraser],
+                  ["restore", "Pulihkan", Paintbrush],
+                ] as const
+              ).map(([modeId, label, Icon]) => (
+                <button
+                  key={modeId}
+                  type="button"
+                  onClick={() => setEditMode(modeId)}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    editMode === modeId
+                      ? "border-[#0F766E] bg-[#0F766E] text-white"
+                      : "border-[#DCD9D0] bg-[#F5F4F0] text-[#181715] hover:border-[#0F766E] dark:border-[#2E2C28] dark:bg-[#141312] dark:text-[#F4F2ED]"
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {(editMode === "erase" || editMode === "restore") && (
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] text-[#636059] dark:text-[#9E9A90]">
+                    Kuas
+                  </span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={80}
+                    step={1}
+                    value={brushSize}
+                    onChange={(e) => setBrushSize(Number(e.target.value))}
+                    className="h-1.5 w-20 cursor-pointer accent-[#0F766E]"
+                    aria-label="Ukuran kuas"
+                  />
+                  <span className="w-10 font-mono text-[11px] tabular-nums text-[#0F766E] dark:text-[#14B8A6]">
+                    {brushSize} px
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={resetEdits}
+                className="inline-flex items-center gap-1 rounded-md border border-[#DCD9D0] bg-[#F5F4F0] px-2 py-1 text-[11px] font-medium text-[#636059] hover:border-[#0F766E] hover:text-[#0F766E] dark:border-[#2E2C28] dark:bg-[#141312] dark:text-[#9E9A90] dark:hover:text-[#14B8A6]"
+              >
+                <Undo2 className="h-3 w-3" />
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-1 flex-col items-center justify-center p-3 lg:p-5">
           {hasResult && editMode !== "compare" ? (
             <div className="flex w-full max-w-4xl flex-col items-center gap-2">
               <div
@@ -579,9 +640,9 @@ export function BgRemoveTool() {
               </p>
             </div>
           ) : hasResult && sourceUrl ? (
-            <div className="flex w-full max-w-4xl flex-col gap-3">
+            <div className="flex w-full max-w-4xl flex-col gap-2.5">
               <div
-                className={`relative flex h-[60vh] min-h-[340px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#DCD9D0] dark:border-[#2E2C28] ${
+                className={`relative flex h-[52vh] min-h-[300px] w-full items-center justify-center overflow-hidden rounded-lg border border-[#DCD9D0] dark:border-[#2E2C28] lg:h-[60vh] ${
                   activeBgColor ? "" : "studio-checkerboard"
                 }`}
                 style={
